@@ -3,7 +3,7 @@ set -euo pipefail
 
 if [[ ${EUID} -ne 0 ]]; then
   echo "Re-running with sudo so module unload/load and temporary modprobe blocks work."
-  exec sudo "$0" "$@"
+  exec sudo TEST_MODULE="${TEST_MODULE:-}" "$0" "$@"
 fi
 
 WORKDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -184,4 +184,3 @@ esac
 
 echo
 echo "Test complete. Temporary modprobe block removed by cleanup trap."
-
