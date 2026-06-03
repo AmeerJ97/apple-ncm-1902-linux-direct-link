@@ -25,20 +25,26 @@ Mac
 
 ## Current Driver Problem
 
-Raw USB is stable without Linux NCM binding. The patched NCM bind path causes
-USB device reset. The likely fault surface is inside bind/setup, before any
-operator-assigned IP traffic is required.
+Raw USB is stable without Linux NCM binding. A patched NCM driver that forces
+carrier on causes USB device reset. A carrier-off variant binds one Apple NCM
+interface and remains stable for a 60-second watch, but leaves the interface in
+`NO-CARRIER`.
 
-Candidate trigger points to isolate:
+Fault surface already narrowed:
 
-- data interface alternate-setting toggle,
-- `GET_NTB_PARAMETERS`,
-- `SET_CRC_MODE`,
-- `SET_NTB_FORMAT`,
-- `SET_NTB_INPUT_SIZE`,
-- `SET_MAX_DATAGRAM_SIZE`,
+- not raw USB enumeration,
+- not `cdc_mbim`,
+- not second-interface binding,
+- not static IP assignment,
+- not basic patched bind when carrier is left off.
+
+Remaining candidate trigger points:
+
 - forced carrier state,
-- usbnet registration/open behavior.
+- NetworkManager or kernel behavior triggered by carrier-up,
+- IPv6 link-local/DAD or DHCP traffic after carrier-up,
+- Mac-side reaction to receiving host traffic on the NCM link,
+- explicit `netif_carrier_on()` timing.
 
 ## Design Direction
 
@@ -47,14 +53,20 @@ have one clear hypothesis and a 60-second interactive cable-state test.
 
 Candidate variants:
 
-1. Apple `05ac:1902` interface 0 only, no generic fallback.
-2. Same as 1, but do not force carrier on.
-3. Same as 2, but skip `cdc_ncm_setup()` host-to-device tuning.
-4. Same as 3, but avoid data altsetting toggle where possible.
+1. Apple `05ac:1902` interface 0 only, no generic fallback. Result: still reset
+   when carrier is forced on.
+2. Same as 1, but do not force carrier on. Result: stable 60s, interface remains
+   `NO-CARRIER`.
+3. Keep carrier off, assign static IP, and test whether Linux can emit ARP/ping
+   or whether no-carrier blocks traffic completely.
+4. Add a controlled module parameter or debug trigger to raise carrier after
+   operator confirmation, while NetworkManager is blocked from managing the
+   interface.
+5. If carrier-up alone resets the Mac, investigate whether Mac-side USB NCM
+   service tears down when the host starts link-level traffic.
 
 ## Non-Goals
 
 - Do not route traffic through the LAN/router path for the direct-link goal.
 - Do not use symlink share workarounds.
 - Do not bulk-copy staging share contents into `/home/networkshare`.
-

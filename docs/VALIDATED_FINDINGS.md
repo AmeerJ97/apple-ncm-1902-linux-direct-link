@@ -70,7 +70,7 @@ cdc_ncm 2-3:1.2: bind() failure
 Descriptor evidence showed Apple NCM control interfaces with no interrupt
 endpoint and data endpoints on alternate setting 1.
 
-## Patched Driver Behavior
+## Patched Driver Behavior: Forced Carrier
 
 A patched Apple-NCM `cdc_ncm` module can register a network interface:
 
@@ -89,7 +89,7 @@ cdc_ncm 2-3:1.0 unregister
 usb 2-3: new SuperSpeed Plus Gen 2x1 USB device
 ```
 
-Interpretation:
+Interpretation before carrier isolation:
 
 ```text
 The repeated disconnect/reconnect loop is triggered by the patched cdc_ncm
@@ -97,3 +97,44 @@ driver path, not by raw USB presence, cdc_mbim, second-interface binding, or
 static IP assignment.
 ```
 
+## Patched Driver Behavior: Carrier-Off Variant
+
+Test: Apple `05ac:1902` interface `1.0` only, no generic fallback, `cdc_mbim`
+blocked, and no forced `netif_carrier_on()` during bind.
+
+Observed output:
+
+```text
+watch_label=PATCHED-IF0-NOGENERIC
+watch_start=2026-06-02 22:55:43
+
+== PATCHED-IF0-NOGENERIC: USB/NCM events ==
+Jun 02 22:55:46 host kernel: cdc_ncm 2-3:1.0 enx22424faf9235: renamed from usb0
+
+== PATCHED-IF0-NOGENERIC: modules ==
+cdc_ncm                45056  0
+cdc_ether              24576  1 cdc_ncm
+usbnet                 61440  2 cdc_ncm,cdc_ether
+mii                    20480  1 usbnet
+
+== PATCHED-IF0-NOGENERIC: current links ==
+enx22424faf9235  DOWN  22:42:4f:af:92:35 <NO-CARRIER,BROADCAST,MULTICAST,UP>
+```
+
+Result:
+
+```text
+The carrier-off variant stayed present for the 60-second watch.
+No USB disconnect occurred.
+cdc_mbim did not load.
+Only one NCM network interface appeared.
+The interface remained NO-CARRIER and has not yet been proven usable for IP.
+```
+
+Updated interpretation:
+
+```text
+The USB reset loop is not caused by raw USB enumeration, cdc_mbim,
+second-interface binding, or the basic patched cdc_ncm bind. It is associated
+with the forced-carrier/link-up behavior or traffic that follows carrier-up.
+```

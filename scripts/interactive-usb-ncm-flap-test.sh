@@ -150,7 +150,7 @@ run_driver_phase() {
 
   pause "PHASE 2 DRIVER TEST: REPLUG the USB-C cable now."
   wait_present
-  watch_kernel "PATCHED-DRIVER" 60
+  watch_kernel "PATCHED-DRIVER:$(basename "$TEST_MODULE")" 60
 }
 
 echo "This test is interactive and cable-state driven."
