@@ -31,13 +31,13 @@ interface and remains stable for a 60-second watch, but leaves the interface in
 `NO-CARRIER`. With `NO-CARRIER`, Linux accepts the direct route but drops TX
 locally before frames reach USB.
 
-A carrier-on-open variant is the first validated traffic path. It brings
+A carrier-on-open variant is the first traffic-producing path. It brings
 `enx22424faf9235` up with `LOWER_UP`, permits TX, resolves the Mac neighbor at
 `22:42:4f:af:92:ca`, and completes a 4-packet ping to `10.77.0.2` with 0%
-packet loss and no USB reset events during the ping. It is not yet validated as
-a stable long-running operating state: after the traffic-test script removed
-its temporary `cdc_mbim` block, the Mac re-enumerated, `cdc_mbim` loaded, the
-direct IP assignment was lost, and routing to `10.77.0.2` fell back to the LAN.
+packet loss and no USB reset events during one controlled ping. It is not yet
+validated as a repeatable or stable operating state: after one run, removing the
+temporary `cdc_mbim` block coincided with re-enumeration; in a later run, the
+same carrier-on-open module re-enumerated during the ping itself.
 
 Fault surface already narrowed:
 
@@ -46,7 +46,6 @@ Fault surface already narrowed:
 - not second-interface binding,
 - not basic patched bind when carrier is left off,
 - not static IP route selection.
-- not short-window ICMP traffic when `cdc_mbim` remains blocked.
 
 Remaining candidate trigger points:
 
@@ -76,10 +75,11 @@ Candidate variants:
    validation.
 5. If later carrier-up tests reset the Mac, investigate whether Mac-side USB NCM
    service tears down when the host starts link-level traffic.
-6. Keep `cdc_mbim` blocked while the patched module remains loaded, then repeat
-   direct route assignment and measure whether the link survives a longer idle
-   window.
-7. Measure throughput and test SMB binding over the direct `10.77.0.0/24` link.
+6. Run simultaneous PC/Mac timestamped monitors so re-enumeration can be
+   correlated against Mac USB-NCM, the Mac's other USB-C Ethernet adapter,
+   Bluetooth/KDE Connect, and LAN route changes.
+7. Only after dual-side evidence is collected, repeat carrier-on-open traffic
+   and decide whether to continue driver timing changes or test throughput.
 
 ## Non-Goals
 

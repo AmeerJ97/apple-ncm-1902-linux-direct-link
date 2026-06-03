@@ -14,3 +14,6 @@
 - Recorded post-test re-enumeration after the temporary `cdc_mbim` block was
   removed, and updated the traffic script to preserve the block when leaving
   the patched module loaded.
+- Recorded repeat carrier-on-open failure where USB re-enumerated during ping,
+  and hardened the traffic script so disappearing interfaces are captured as
+  evidence instead of aborting before final state collection.

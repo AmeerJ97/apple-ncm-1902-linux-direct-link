@@ -19,10 +19,13 @@ BLOCK_FILE="/etc/modprobe.d/zz-codex-temp-block-apple-ncm-traffic-test.conf"
 LOG_FILTER='usb 2-3|usb 2-4|05ac|1902|cdc_ncm|Apple NCM|disconnect|new SuperSpeed|reset SuperSpeed|enx22424faf|usb0|usb1|renamed|bind\(\) failure|carrier|usbnet|cdc_mbim'
 PC_IP="${PC_IP:-10.77.0.1/24}"
 MAC_IP="${MAC_IP:-10.77.0.2}"
+MODULE_LOADED=0
 
 cleanup_block_only() {
-  if [[ "${KEEP_BLOCK_FILE:-0}" != "1" ]]; then
+  if [[ "${KEEP_BLOCK_FILE:-0}" != "1" && "$MODULE_LOADED" != "1" ]]; then
     rm -f "$BLOCK_FILE"
+  else
+    echo "Keeping temporary modprobe block in place: $BLOCK_FILE"
   fi
 }
 trap cleanup_block_only EXIT
@@ -93,6 +96,7 @@ echo
 echo "Loading explicit test module:"
 echo "$TEST_MODULE"
 insmod "$TEST_MODULE"
+MODULE_LOADED=1
 
 echo
 echo "Module state after insmod:"
@@ -145,17 +149,27 @@ journalctl -k --since "$START" --no-pager | grep -Ei "$LOG_FILTER" || true
 
 echo
 echo "== counters =="
-ip -s link show dev "$IFACE"
+ip -s link show dev "$IFACE" || true
 
 echo
 echo "== neighbors =="
 ip neigh show dev "$IFACE" || true
 
 echo
+echo "== final direct link state =="
+ip -br link | grep -E 'usb0|usb1|enx22424faf' || true
+ip -br addr | grep -E 'usb0|usb1|enx22424faf|10\.77' || true
+ip route get "$MAC_IP" || true
+lsusb | grep -E '05ac:1902|Apple' || true
+lsmod | grep -E 'cdc_ncm|cdc_mbim|cdc_wdm|cdc_ether|usbnet' || true
+
+echo
 read -r -p "Type UNLOAD to unload cdc_ncm now, or press Enter to leave it loaded for inspection: " answer
 if [[ "$answer" == "UNLOAD" ]]; then
   modprobe -r cdc_mbim 2>/dev/null || true
   modprobe -r cdc_ncm 2>/dev/null || true
+  MODULE_LOADED=0
+  KEEP_BLOCK_FILE=0
   rm -f "$BLOCK_FILE"
   echo "Unloaded cdc_ncm/cdc_mbim."
 else

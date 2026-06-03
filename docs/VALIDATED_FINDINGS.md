@@ -287,6 +287,35 @@ No USB disconnect/reset events were observed during the ping.
 TX/RX counters increased with zero errors and zero drops.
 ```
 
+Repeat attempt on 2026-06-03 17:34 did not reproduce the successful ping:
+
+```text
+Bus 002 Device 072: ID 05ac:1902 Apple, Inc. MacBook Pro
+enx22424faf9235  UP  10.77.0.1/24
+10.77.0.2 dev enx22424faf9235 src 10.77.0.1 uid 0
+
+ping_start=2026-06-03 17:34:18
+4 packets transmitted, 0 received, 100% packet loss
+
+== kernel events during ping ==
+Jun 03 17:34:21 usb 2-3: USB disconnect, device number 72
+Jun 03 17:34:21 cdc_ncm ... enx22424faf9235: unregister
+Jun 03 17:34:21 usb 2-3: new SuperSpeed Plus Gen 2x1 USB device number 73
+Jun 03 17:34:25 cdc_ncm ... carrier enabled during ndo_open
+Jun 03 17:34:30 usb 2-3: USB disconnect, device number 73
+Jun 03 17:34:30 cdc_ncm ... enx22424faf9235: unregister
+Jun 03 17:34:30 usb 2-3: new SuperSpeed Plus Gen 2x1 USB device number 74
+```
+
+Interpretation of repeat attempt:
+
+```text
+Carrier-on-open is not repeatably stable. It can pass traffic in one controlled
+window, but a later controlled run triggered USB re-enumeration during ping
+itself. This means the next diagnostic step is simultaneous dual-side monitoring
+before further driver conclusions or throughput testing.
+```
+
 Post-test state warning:
 
 ```text
@@ -312,19 +341,21 @@ cdc_mbim loaded and depends on cdc_ncm
 Interpretation:
 
 ```text
-Carrier-on-open is validated for a controlled ping window, but it is not yet
-validated as a stable post-test operating state. Removing the temporary
+Carrier-on-open is validated for one controlled ping window, but it is not yet
+validated as a repeatable or stable operating state. Removing the temporary
 cdc_mbim/cdc_ncm modalias block while the Mac remains connected allows cdc_mbim
-to load and coincides with re-enumeration. Keep cdc_mbim blocked while leaving
-the patched cdc_ncm module loaded for inspection or follow-on testing.
+to load and coincides with re-enumeration. A later run also re-enumerated during
+the ping itself. Keep cdc_mbim blocked while leaving the patched cdc_ncm module
+loaded, but do not proceed to throughput/SMB until dual-side timestamped
+monitoring is in place.
 ```
 
 Current validated direct-link status:
 
 ```text
-Working path: USB CDC-NCM over Apple 05ac:1902, not Thunderbolt Bridge.
+Partially working path: USB CDC-NCM over Apple 05ac:1902, not Thunderbolt Bridge.
 PC interface: enx22424faf9235, 10.77.0.1/24
 Mac peer: 10.77.0.2, MAC 22:42:4f:af:92:ca
-Known-good module: cdc_ncm.apple1902-if0-nogeneric-carrier-on-open.ko
+Best traffic-producing module so far: cdc_ncm.apple1902-if0-nogeneric-carrier-on-open.ko
 Stability caveat: keep cdc_mbim blocked while using this test module.
 ```
