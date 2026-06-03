@@ -5,4 +5,5 @@
 - Initialized repository structure for Apple USB-NCM direct-link investigation.
 - Added validated findings from the PC/Mac cable investigation.
 - Added canonical interactive USB flap-test script.
-
+- Recorded 2026-06-03 repeat validation that the no-carrier module remains
+  stable for 60 seconds but leaves the direct USB interface at `NO-CARRIER`.

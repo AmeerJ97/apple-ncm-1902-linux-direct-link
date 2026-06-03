@@ -1,6 +1,6 @@
 # Validated Findings
 
-Last updated: 2026-06-02
+Last updated: 2026-06-03
 
 ## Share Path
 
@@ -129,6 +129,34 @@ No USB disconnect occurred.
 cdc_mbim did not load.
 Only one NCM network interface appeared.
 The interface remained NO-CARRIER and has not yet been proven usable for IP.
+```
+
+Repeat validation on 2026-06-03 after fixing the test script dependency check:
+
+```text
+watch_label=PATCHED-IF0-NOGENERIC
+watch_start=2026-06-03 06:31:11
+
+== PATCHED-IF0-NOGENERIC: USB/NCM events ==
+Jun 03 06:31:14 host kernel: cdc_ncm 2-3:1.0 enx22424faf9235: renamed from usb0
+
+== PATCHED-IF0-NOGENERIC: modules ==
+cdc_ncm                45056  0
+cdc_ether              24576  1 cdc_ncm
+usbnet                 61440  2 cdc_ncm,cdc_ether
+mii                    20480  1 usbnet
+
+== PATCHED-IF0-NOGENERIC: current links ==
+enx22424faf9235  DOWN  22:42:4f:af:92:35 <NO-CARRIER,BROADCAST,MULTICAST,UP>
+```
+
+Repeat result:
+
+```text
+The no-carrier variant again remained present for a 60-second watch.
+The only matching kernel event during the watch was interface rename from usb0.
+No USB disconnect/reconnect occurred.
+The interface still stayed NO-CARRIER.
 ```
 
 Updated interpretation:
