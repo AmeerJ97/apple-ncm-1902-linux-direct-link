@@ -17,3 +17,6 @@
 - Recorded repeat carrier-on-open failure where USB re-enumerated during ping,
   and hardened the traffic script so disappearing interfaces are captured as
   evidence instead of aborting before final state collection.
+- Recorded dual-side PC/Mac monitor correlation showing the direct USB-NCM
+  interface disappeared/reappeared on both sides, and updated the traffic script
+  to wait for the stable renamed interface before assigning IP.

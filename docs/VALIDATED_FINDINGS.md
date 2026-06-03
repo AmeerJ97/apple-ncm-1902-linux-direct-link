@@ -316,6 +316,82 @@ itself. This means the next diagnostic step is simultaneous dual-side monitoring
 before further driver conclusions or throughput testing.
 ```
 
+Dual-side monitored run on 2026-06-03 17:48 showed a short successful traffic
+window, followed by repeated USB-NCM disappearance/reappearance on both sides.
+
+PC traffic-test output:
+
+```text
+IFACE=usb0
+usb0  DOWN  22:42:4f:af:92:35 <BROADCAST,MULTICAST>
+
+Assigning PC address 10.77.0.1/24 to usb0.
+usb0  UP  10.77.0.1/24 fe80::2042:4fff:feaf:9235/64
+10.77.0.2 dev usb0 src 10.77.0.1 uid 0
+
+ping_start=2026-06-03 17:48:26
+4 packets transmitted, 3 received, 25% packet loss
+
+Jun 03 17:48:26 cdc_ncm ... carrier enabled during ndo_open
+Jun 03 17:48:29 cdc_ncm ... enx22424faf9235: renamed from usb0 (while UP)
+```
+
+PC monitor correlation:
+
+```text
+17:48:20 device 75 enumerated, cdc_ncm registered usb0
+17:48:25 device 75 disconnected
+17:48:25 device 76 enumerated, cdc_ncm registered usb0
+17:48:29 usb0 UP with 10.77.0.1/24, route to 10.77.0.2 via USB
+17:48:29 usb0 renamed to enx22424faf9235 while UP
+17:48:35 route still direct over enx22424faf9235
+17:48:38 device 76 disconnected
+17:48:38 device 77 enumerated
+17:48:41 route fell back to enp3s0/router
+17:48:43 device 77 disconnected
+17:48:43 device 78 enumerated
+17:48:47 device 78 renamed to enx22424faf9235
+```
+
+Mac monitor correlation:
+
+```text
+17:48:21 usb_ncm_a=none, route_10_77_0_1_iface=en5
+17:48:24 usb_ncm_a=en3, route_10_77_0_1_iface=en3
+17:48:35 usb_ncm_a=en3, route_10_77_0_1_iface=en3,
+         arp_10_77_0_1=22:42:4f:af:92:35
+17:48:37 usb_ncm_a=en3, route_10_77_0_1_iface=en3,
+         arp_10_77_0_1=22:42:4f:af:92:35
+17:48:39 usb_ncm_a=none, route_10_77_0_1_iface=en5
+17:48:42 usb_ncm_a=en3, route_10_77_0_1_iface=en3
+17:48:45 usb_ncm_a=none, route_10_77_0_1_iface=en5
+17:48:47 usb_ncm_a=en3, route_10_77_0_1_iface=en3
+```
+
+Mac unified log around the same period:
+
+```text
+17:48:20 AppleUSBXDCI handleUSBReset:
+         Speed 'Super Speed Plus (10 Gbps)' -> 'Unknown'
+17:48:20 AppleUSBXDCI handleUSBConnectionDone:
+         Speed 'Unknown' -> 'Super Speed Plus (10 Gbps)'
+17:48:20 Port-USB-C@1 USB3 active YES
+17:48:20 en3 link_on, AppleUSBNetworking configureDatagramSizeOnBSDInterface()
+```
+
+Interpretation of the dual-side run:
+
+```text
+The Mac saw the same direct-link interface flapping that the PC saw. The useful
+window was real: Mac en3 routed to 10.77.0.1 and ARP resolved the PC USB MAC.
+The failure was not just LAN/Bluetooth confusion. It was direct USB-NCM
+detach/re-enumeration on both sides.
+
+The PC script assigned 10.77.0.1/24 while the interface still had the transient
+usb0 name, and udev renamed it while UP. Future runs should wait for the stable
+enx22424faf9235 name before assigning IP or opening traffic.
+```
+
 Post-test state warning:
 
 ```text

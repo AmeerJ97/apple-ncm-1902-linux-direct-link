@@ -78,8 +78,13 @@ Candidate variants:
 6. Run simultaneous PC/Mac timestamped monitors so re-enumeration can be
    correlated against Mac USB-NCM, the Mac's other USB-C Ethernet adapter,
    Bluetooth/KDE Connect, and LAN route changes.
-7. Only after dual-side evidence is collected, repeat carrier-on-open traffic
-   and decide whether to continue driver timing changes or test throughput.
+   Result: PC and Mac both observed USB-NCM disappearing/reappearing on the
+   direct interface. The useful traffic window was real, but unstable.
+7. Avoid assigning IP while the interface still has the transient `usb0` name.
+   Wait for the stable `enx22424faf9235` name before `ip addr add` and
+   `ip link set up`.
+8. Only after the stable-name timing fix, repeat carrier-on-open traffic and
+   decide whether to continue driver timing changes or test throughput.
 
 ## Non-Goals
 

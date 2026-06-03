@@ -67,7 +67,31 @@ wait_present() {
 }
 
 detect_iface() {
-  ip -br link | awk '/enx22424faf9235|usb0/ {print $1; exit}'
+  ip -br link | awk '/enx22424faf9235/ {print $1; found=1; exit} /usb0/ {fallback=$1} END {if (!found && fallback) print fallback}'
+}
+
+wait_iface() {
+  echo "Waiting for stable Apple NCM interface name..." >&2
+  for _ in $(seq 1 15); do
+    if ip -br link show dev enx22424faf9235 >/dev/null 2>&1; then
+      echo "Confirmed: stable interface name is enx22424faf9235." >&2
+      echo "enx22424faf9235"
+      return 0
+    fi
+    if ip -br link show dev usb0 >/dev/null 2>&1; then
+      echo "Saw transient usb0; waiting for udev rename before assigning IP." >&2
+    fi
+    sleep 1
+  done
+
+  local fallback
+  fallback="$(detect_iface)"
+  if [[ -n "$fallback" ]]; then
+    echo "WARNING: stable enx22424faf9235 name did not appear; using $fallback." >&2
+    echo "$fallback"
+    return 0
+  fi
+  return 1
 }
 
 echo "This test loads the explicit TEST_MODULE, assigns ${PC_IP}, and pings ${MAC_IP}."
@@ -113,10 +137,7 @@ fi
 pause "PHASE 1: REPLUG the USB-C cable now."
 wait_present
 
-echo "Waiting 5s for interface rename..."
-sleep 5
-
-IFACE="$(detect_iface)"
+IFACE="$(wait_iface)"
 if [[ -z "$IFACE" ]]; then
   echo "ERROR: no Apple NCM interface found."
   ip -br link | grep -E 'usb0|usb1|enx22424faf' || true
