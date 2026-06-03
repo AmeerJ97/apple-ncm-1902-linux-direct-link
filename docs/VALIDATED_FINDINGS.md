@@ -227,3 +227,71 @@ The remaining driver problem is carrier handling. The link must permit TX
 without reintroducing the USB reset loop observed when carrier is forced on
 during bind.
 ```
+
+## Patched Driver Behavior: Carrier-On-Open Variant
+
+Test: load `cdc_ncm.apple1902-if0-nogeneric-carrier-on-open.ko`, block
+automatic `cdc_ncm`/`cdc_mbim` modalias loading, bind Apple `05ac:1902`
+interface `1.0`, assign `10.77.0.1/24` on the PC, and ping the Mac at
+`10.77.0.2`.
+
+Observed output:
+
+```text
+Bus 002 Device 068: ID 05ac:1902 Apple, Inc. MacBook Pro
+
+IFACE=enx22424faf9235
+enx22424faf9235  UP  22:42:4f:af:92:35 <BROADCAST,MULTICAST,UP,LOWER_UP>
+
+== address and route ==
+enx22424faf9235  UP  10.77.0.1/24
+10.77.0.2 dev enx22424faf9235 src 10.77.0.1 uid 0
+    cache
+
+ping_start=2026-06-03 14:10:55
+64 bytes from 10.77.0.2: icmp_seq=1 ttl=64 time=2.98 ms
+64 bytes from 10.77.0.2: icmp_seq=2 ttl=64 time=1.57 ms
+64 bytes from 10.77.0.2: icmp_seq=3 ttl=64 time=1.50 ms
+64 bytes from 10.77.0.2: icmp_seq=4 ttl=64 time=1.47 ms
+
+4 packets transmitted, 4 received, 0% packet loss
+rtt min/avg/max/mdev = 1.468/1.879/2.981/0.637 ms
+
+== kernel events during ping ==
+
+== counters ==
+RX:  bytes packets errors dropped  missed   mcast
+     32513      93      0       0       0       0
+TX:  bytes packets errors dropped carrier collsns
+     16326      30      0       0       0       0
+
+== neighbors ==
+10.77.0.2 lladdr 22:42:4f:af:92:ca REACHABLE
+```
+
+Live follow-up inspection while the module was left loaded:
+
+```text
+enx22424faf9235  UP  22:42:4f:af:92:35 <BROADCAST,MULTICAST,UP,LOWER_UP>
+enx22424faf9235  UP  10.77.0.1/24
+10.77.0.2 dev enx22424faf9235 src 10.77.0.1 uid 1000
+10.77.0.2 lladdr 22:42:4f:af:92:ca STALE
+```
+
+Result:
+
+```text
+The carrier-on-open variant creates a working direct USB CDC-NCM IP link.
+The PC can reach the Mac at 10.77.0.2 over enx22424faf9235.
+No USB disconnect/reset events were observed during the ping.
+TX/RX counters increased with zero errors and zero drops.
+```
+
+Current validated direct-link status:
+
+```text
+Working path: USB CDC-NCM over Apple 05ac:1902, not Thunderbolt Bridge.
+PC interface: enx22424faf9235, 10.77.0.1/24
+Mac peer: 10.77.0.2, MAC 22:42:4f:af:92:ca
+Known-good module: cdc_ncm.apple1902-if0-nogeneric-carrier-on-open.ko
+```

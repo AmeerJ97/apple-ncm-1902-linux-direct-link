@@ -23,13 +23,18 @@ Mac
   static IP on direct USB interface
 ```
 
-## Current Driver Problem
+## Current Driver Status
 
 Raw USB is stable without Linux NCM binding. A patched NCM driver that forces
 carrier on causes USB device reset. A carrier-off variant binds one Apple NCM
 interface and remains stable for a 60-second watch, but leaves the interface in
 `NO-CARRIER`. With `NO-CARRIER`, Linux accepts the direct route but drops TX
 locally before frames reach USB.
+
+A carrier-on-open variant is the first validated working path. It brings
+`enx22424faf9235` up with `LOWER_UP`, permits TX, resolves the Mac neighbor at
+`22:42:4f:af:92:ca`, and completes a 4-packet ping to `10.77.0.2` with 0%
+packet loss and no USB reset events during the ping.
 
 Fault surface already narrowed:
 
@@ -63,9 +68,11 @@ Candidate variants:
    but Linux drops TX locally while carrier is down.
 4. Add a controlled module parameter or debug trigger to raise carrier after
    operator confirmation, while NetworkManager is blocked from managing the
-   interface.
-5. If carrier-up alone resets the Mac, investigate whether Mac-side USB NCM
+   interface. Superseded for now by carrier-on-open, which passed first traffic
+   validation.
+5. If later carrier-up tests reset the Mac, investigate whether Mac-side USB NCM
    service tears down when the host starts link-level traffic.
+6. Measure throughput and test SMB binding over the direct `10.77.0.0/24` link.
 
 ## Non-Goals
 

@@ -9,3 +9,5 @@
   stable for 60 seconds but leaves the direct USB interface at `NO-CARRIER`.
 - Recorded traffic-probe evidence that Linux routes to the direct USB interface
   but drops TX locally while the Apple NCM netdev is `NO-CARRIER`.
+- Recorded first validated working direct USB CDC-NCM IP link using the
+  carrier-on-open module, with 4/4 ping replies and no reset events.
