@@ -145,11 +145,11 @@ run_driver_phase() {
   echo
   echo "Module state after insmod:"
   lsmod | grep -E 'cdc_ncm|cdc_mbim|cdc_ether|usbnet' || true
-  if ! lsmod | grep -q '^cdc_ether'; then
+  if ! grep -q '^cdc_ether ' /proc/modules; then
     echo "ERROR: cdc_ether dependency is not loaded; test cannot continue."
     exit 1
   fi
-  if lsmod | grep -q '^cdc_mbim'; then
+  if grep -q '^cdc_mbim ' /proc/modules; then
     echo "ERROR: cdc_mbim is loaded before cable plug; test is contaminated."
     exit 1
   fi
