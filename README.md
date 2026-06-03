@@ -21,6 +21,13 @@ Hypotheses and next design work are tracked in [docs/ARCHITECTURE.md](docs/ARCHI
 Upstream kernel research is tracked in [docs/UPSTREAM_RESEARCH.md](docs/UPSTREAM_RESEARCH.md).
 Control boundaries are tracked in [docs/CONTROL_BOUNDARIES.md](docs/CONTROL_BOUNDARIES.md).
 Driver artifacts are tracked in [docs/DRIVER_ARTIFACTS.md](docs/DRIVER_ARTIFACTS.md).
+Software architecture research is tracked in
+[docs/SOFTWARE_ARCHITECTURE_RESEARCH.md](docs/SOFTWARE_ARCHITECTURE_RESEARCH.md).
+The corrected C++ reference architecture is tracked in
+[docs/CPP_REFERENCE_ARCHITECTURE.md](docs/CPP_REFERENCE_ARCHITECTURE.md).
+The next-generation harness design is tracked in
+[docs/HARNESS_ARCHITECTURE.md](docs/HARNESS_ARCHITECTURE.md), with decisions in
+[docs/ADRS.md](docs/ADRS.md).
 The current dual-side evidence review is tracked in
 [docs/RUN_20260603_1748_ANALYSIS.md](docs/RUN_20260603_1748_ANALYSIS.md).
 The next-test design gate is tracked in [docs/NEXT_TEST_DESIGN.md](docs/NEXT_TEST_DESIGN.md).
