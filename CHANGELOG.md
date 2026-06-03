@@ -11,3 +11,6 @@
   but drops TX locally while the Apple NCM netdev is `NO-CARRIER`.
 - Recorded first validated working direct USB CDC-NCM IP link using the
   carrier-on-open module, with 4/4 ping replies and no reset events.
+- Recorded post-test re-enumeration after the temporary `cdc_mbim` block was
+  removed, and updated the traffic script to preserve the block when leaving
+  the patched module loaded.

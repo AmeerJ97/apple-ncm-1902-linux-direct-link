@@ -21,7 +21,9 @@ PC_IP="${PC_IP:-10.77.0.1/24}"
 MAC_IP="${MAC_IP:-10.77.0.2}"
 
 cleanup_block_only() {
-  rm -f "$BLOCK_FILE"
+  if [[ "${KEEP_BLOCK_FILE:-0}" != "1" ]]; then
+    rm -f "$BLOCK_FILE"
+  fi
 }
 trap cleanup_block_only EXIT
 
@@ -154,7 +156,11 @@ read -r -p "Type UNLOAD to unload cdc_ncm now, or press Enter to leave it loaded
 if [[ "$answer" == "UNLOAD" ]]; then
   modprobe -r cdc_mbim 2>/dev/null || true
   modprobe -r cdc_ncm 2>/dev/null || true
+  rm -f "$BLOCK_FILE"
   echo "Unloaded cdc_ncm/cdc_mbim."
 else
-  echo "Leaving loaded. Temporary modprobe block will still be removed."
+  KEEP_BLOCK_FILE=1
+  echo "Leaving loaded. Keeping temporary modprobe block in place:"
+  echo "$BLOCK_FILE"
+  echo "Remove it manually after unloading the test module."
 fi

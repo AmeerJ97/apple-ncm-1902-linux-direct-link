@@ -287,6 +287,38 @@ No USB disconnect/reset events were observed during the ping.
 TX/RX counters increased with zero errors and zero drops.
 ```
 
+Post-test state warning:
+
+```text
+After the traffic-test script ended and removed its temporary modprobe block,
+the device disconnected/reconnected twice:
+
+Jun 03 14:12:59 usb 2-3: USB disconnect, device number 68
+Jun 03 14:12:59 usb 2-3: new SuperSpeed Plus Gen 2x1 USB device number 69
+Jun 03 14:13:03 usbcore: registered new interface driver cdc_mbim
+Jun 03 14:13:08 usb 2-3: USB disconnect, device number 69
+Jun 03 14:13:08 usb 2-3: new SuperSpeed Plus Gen 2x1 USB device number 70
+```
+
+Current state after that re-enumeration:
+
+```text
+enx22424faf9235  UP  <BROADCAST,MULTICAST,UP,LOWER_UP>
+no 10.77.0.1/24 address remained assigned
+10.77.0.2 routed via enp3s0/router, not USB
+cdc_mbim loaded and depends on cdc_ncm
+```
+
+Interpretation:
+
+```text
+Carrier-on-open is validated for a controlled ping window, but it is not yet
+validated as a stable post-test operating state. Removing the temporary
+cdc_mbim/cdc_ncm modalias block while the Mac remains connected allows cdc_mbim
+to load and coincides with re-enumeration. Keep cdc_mbim blocked while leaving
+the patched cdc_ncm module loaded for inspection or follow-on testing.
+```
+
 Current validated direct-link status:
 
 ```text
@@ -294,4 +326,5 @@ Working path: USB CDC-NCM over Apple 05ac:1902, not Thunderbolt Bridge.
 PC interface: enx22424faf9235, 10.77.0.1/24
 Mac peer: 10.77.0.2, MAC 22:42:4f:af:92:ca
 Known-good module: cdc_ncm.apple1902-if0-nogeneric-carrier-on-open.ko
+Stability caveat: keep cdc_mbim blocked while using this test module.
 ```
