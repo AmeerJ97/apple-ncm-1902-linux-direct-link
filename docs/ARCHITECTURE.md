@@ -28,19 +28,20 @@ Mac
 Raw USB is stable without Linux NCM binding. A patched NCM driver that forces
 carrier on causes USB device reset. A carrier-off variant binds one Apple NCM
 interface and remains stable for a 60-second watch, but leaves the interface in
-`NO-CARRIER`.
+`NO-CARRIER`. With `NO-CARRIER`, Linux accepts the direct route but drops TX
+locally before frames reach USB.
 
 Fault surface already narrowed:
 
 - not raw USB enumeration,
 - not `cdc_mbim`,
 - not second-interface binding,
-- not static IP assignment,
-- not basic patched bind when carrier is left off.
+- not basic patched bind when carrier is left off,
+- not static IP route selection.
 
 Remaining candidate trigger points:
 
-- forced carrier state,
+- forced carrier state during bind,
 - NetworkManager or kernel behavior triggered by carrier-up,
 - IPv6 link-local/DAD or DHCP traffic after carrier-up,
 - Mac-side reaction to receiving host traffic on the NCM link,
@@ -58,7 +59,8 @@ Candidate variants:
 2. Same as 1, but do not force carrier on. Result: stable 60s, interface remains
    `NO-CARRIER`.
 3. Keep carrier off, assign static IP, and test whether Linux can emit ARP/ping
-   or whether no-carrier blocks traffic completely.
+   or whether no-carrier blocks traffic completely. Result: route is correct,
+   but Linux drops TX locally while carrier is down.
 4. Add a controlled module parameter or debug trigger to raise carrier after
    operator confirmation, while NetworkManager is blocked from managing the
    interface.

@@ -166,3 +166,64 @@ The USB reset loop is not caused by raw USB enumeration, cdc_mbim,
 second-interface binding, or the basic patched cdc_ncm bind. It is associated
 with the forced-carrier/link-up behavior or traffic that follows carrier-up.
 ```
+
+## Carrier-Off Traffic Probe
+
+Test: leave the carrier-off module loaded, assign `10.77.0.1/24` to
+`enx22424faf9235`, route directly to the Mac at `10.77.0.2`, then ping.
+
+Observed output:
+
+```text
+IFACE=enx22424faf9235
+enx22424faf9235  DOWN  22:42:4f:af:92:35 <NO-CARRIER,BROADCAST,MULTICAST,UP>
+
+== address and route ==
+enx22424faf9235  DOWN  10.77.0.1/24
+10.77.0.2 dev enx22424faf9235 src 10.77.0.1 uid 0
+    cache
+
+ping_start=2026-06-03 14:04:30
+4 packets transmitted, 0 received, 100% packet loss
+
+== kernel events during ping ==
+
+== counters ==
+RX:  bytes packets errors dropped  missed   mcast
+         0       0      0       0       0       0
+TX:  bytes packets errors dropped carrier collsns
+         0       0      0      22       0       0
+
+== neighbors ==
+10.77.0.2 FAILED
+```
+
+Follow-up link inspection:
+
+```text
+598: enx22424faf9235: <NO-CARRIER,BROADCAST,MULTICAST,UP>
+    minmtu 0 maxmtu 16000 parentbus usb parentdev 2-3:1.0
+
+ethtool:
+Speed: Unknown!
+Duplex: Unknown! (255)
+Auto-negotiation: off
+Link detected: no
+```
+
+Result:
+
+```text
+The route is correct and points to the direct USB interface.
+The ping did not trigger USB disconnect/reconnect.
+No frames were transmitted; Linux dropped TX locally because the interface
+remained NO-CARRIER.
+```
+
+Updated blocker:
+
+```text
+The remaining driver problem is carrier handling. The link must permit TX
+without reintroducing the USB reset loop observed when carrier is forced on
+during bind.
+```
