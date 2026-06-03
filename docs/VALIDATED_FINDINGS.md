@@ -1,0 +1,99 @@
+# Validated Findings
+
+Last updated: 2026-06-02
+
+## Share Path
+
+The PC-side Samba export named `networkshare` is intended to point at:
+
+```text
+/home/networkshare
+```
+
+Operational constraint:
+
+```text
+/home/networkshare is on the PC root filesystem.
+Do not bulk-copy the old share tree into it.
+Only current handoff files should live there.
+Large/offloaded share data remains under staging storage.
+```
+
+## Hardware Link Identity
+
+Observed Linux USB device:
+
+```text
+Bus 002 Device <n>: ID 05ac:1902 Apple, Inc. MacBook Pro
+```
+
+Observed link:
+
+```text
+SuperSpeed Plus Gen 2x1
+speed: 10000
+```
+
+The PC did not expose a Thunderbolt/USB4 domain for this connection during the
+investigation. The practical path under test is USB CDC-NCM, not Thunderbolt
+Bridge.
+
+## Raw USB Stability
+
+Test: unload/block `cdc_ncm` and `cdc_mbim`, plug the Mac, and watch for 60s.
+
+Result:
+
+```text
+RAW-NO-CDC-NCM ran 60s
+Apple 05ac:1902 appeared once
+No USB disconnect during the 60s watch
+No NCM interfaces created
+```
+
+Interpretation:
+
+```text
+The raw USB cable/device connection is stable when Linux does not bind
+cdc_ncm/cdc_mbim.
+```
+
+## Stock Driver Behavior
+
+Stock Linux `cdc_ncm` repeatedly failed to bind Apple NCM control interfaces:
+
+```text
+cdc_ncm 2-3:1.0: bind() failure
+cdc_ncm 2-3:1.2: bind() failure
+```
+
+Descriptor evidence showed Apple NCM control interfaces with no interrupt
+endpoint and data endpoints on alternate setting 1.
+
+## Patched Driver Behavior
+
+A patched Apple-NCM `cdc_ncm` module can register a network interface:
+
+```text
+cdc_ncm 2-3:1.0: Apple NCM quirk: no interrupt endpoint, assuming link up
+cdc_ncm 2-3:1.0 usb0: register 'cdc_ncm' ... Apple Mac USB NCM
+```
+
+However, clean tests with `cdc_mbim` blocked and only Apple interface `1.0`
+matched still show repeated USB device resets:
+
+```text
+cdc_ncm 2-3:1.0 register
+usb 2-3: USB disconnect
+cdc_ncm 2-3:1.0 unregister
+usb 2-3: new SuperSpeed Plus Gen 2x1 USB device
+```
+
+Interpretation:
+
+```text
+The repeated disconnect/reconnect loop is triggered by the patched cdc_ncm
+driver path, not by raw USB presence, cdc_mbim, second-interface binding, or
+static IP assignment.
+```
+
