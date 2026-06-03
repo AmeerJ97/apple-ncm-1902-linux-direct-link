@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ ${EUID} -ne 0 ]]; then
+  echo "Re-running with sudo so module load and temporary modprobe blocks work."
+  exec sudo TEST_MODULE="${TEST_MODULE:-}" "$0" "$@"
+fi
+
+if [[ -z "${TEST_MODULE:-}" ]]; then
+  echo "ERROR: set TEST_MODULE=/absolute/path/to/module.ko"
+  exit 2
+fi
+if [[ ! -f "$TEST_MODULE" ]]; then
+  echo "ERROR: missing test module: $TEST_MODULE"
+  exit 1
+fi
+
+BLOCK_FILE="/etc/modprobe.d/zz-codex-temp-block-apple-ncm-traffic-test.conf"
+LOG_FILTER='usb 2-3|usb 2-4|05ac|1902|cdc_ncm|Apple NCM|disconnect|new SuperSpeed|reset SuperSpeed|enx22424faf|usb0|usb1|renamed|bind\(\) failure|carrier|usbnet|cdc_mbim'
+PC_IP="${PC_IP:-10.77.0.1/24}"
+MAC_IP="${MAC_IP:-10.77.0.2}"
+
+cleanup_block_only() {
+  rm -f "$BLOCK_FILE"
+}
+trap cleanup_block_only EXIT
+
+pause() {
+  local msg="$1"
+  echo
+  echo "================================================================"
+  echo "$msg"
+  echo "================================================================"
+  read -r -p "Press Enter when done: " _
+}
+
+wait_absent() {
+  echo "Waiting for Apple 05ac:1902 to disappear from USB..."
+  for _ in $(seq 1 30); do
+    if ! lsusb -d 05ac:1902 >/dev/null 2>&1; then
+      echo "Confirmed: Apple 05ac:1902 is absent."
+      return 0
+    fi
+    sleep 1
+  done
+  echo "WARNING: Apple 05ac:1902 still appears after 30s."
+  lsusb | grep -E '05ac:1902|Apple' || true
+}
+
+wait_present() {
+  echo "Waiting for Apple 05ac:1902 to appear on USB..."
+  for _ in $(seq 1 30); do
+    if lsusb -d 05ac:1902 >/dev/null 2>&1; then
+      echo "Confirmed: Apple 05ac:1902 is present."
+      lsusb | grep -E '05ac:1902|Apple' || true
+      return 0
+    fi
+    sleep 1
+  done
+  echo "ERROR: Apple 05ac:1902 did not appear after 30s."
+  exit 1
+}
+
+detect_iface() {
+  ip -br link | awk '/enx22424faf9235|usb0/ {print $1; exit}'
+}
+
+echo "This test loads the explicit TEST_MODULE, assigns ${PC_IP}, and pings ${MAC_IP}."
+echo "It does not unload cdc_ncm at exit unless you type UNLOAD at the final prompt."
+echo "Do not run any other IP assignment commands during this test."
+
+pause "PHASE 0: UNPLUG the USB-C cable now."
+wait_absent
+
+echo
+echo "Blocking automatic cdc_mbim/cdc_ncm modalias loading during traffic test."
+cat > "$BLOCK_FILE" <<'EOF'
+blacklist cdc_ncm
+blacklist cdc_mbim
+install cdc_ncm /bin/false
+install cdc_mbim /bin/false
+EOF
+
+modprobe -r cdc_mbim 2>/dev/null || true
+modprobe -r cdc_ncm 2>/dev/null || true
+modprobe -r cdc_wdm 2>/dev/null || true
+modprobe usbnet
+modprobe cdc_ether
+
+echo
+echo "Loading explicit test module:"
+echo "$TEST_MODULE"
+insmod "$TEST_MODULE"
+
+echo
+echo "Module state after insmod:"
+lsmod | grep -E 'cdc_ncm|cdc_mbim|cdc_ether|usbnet' || true
+if ! grep -q '^cdc_ether ' /proc/modules; then
+  echo "ERROR: cdc_ether dependency is not loaded; test cannot continue."
+  exit 1
+fi
+if grep -q '^cdc_mbim ' /proc/modules; then
+  echo "ERROR: cdc_mbim is loaded before cable plug; test is contaminated."
+  exit 1
+fi
+
+pause "PHASE 1: REPLUG the USB-C cable now."
+wait_present
+
+echo "Waiting 5s for interface rename..."
+sleep 5
+
+IFACE="$(detect_iface)"
+if [[ -z "$IFACE" ]]; then
+  echo "ERROR: no Apple NCM interface found."
+  ip -br link | grep -E 'usb0|usb1|enx22424faf' || true
+  exit 1
+fi
+
+echo
+echo "IFACE=$IFACE"
+ip -br link show dev "$IFACE"
+
+echo
+echo "Assigning PC address ${PC_IP} to $IFACE."
+ip addr flush dev "$IFACE"
+ip addr add "$PC_IP" dev "$IFACE"
+ip link set "$IFACE" up
+
+echo
+echo "== address and route =="
+ip -br addr show dev "$IFACE"
+ip route get "$MAC_IP" || true
+
+START="$(date '+%Y-%m-%d %H:%M:%S')"
+echo
+echo "ping_start=$START"
+ping -c 4 -I "$IFACE" "$MAC_IP" || true
+
+echo
+echo "== kernel events during ping =="
+journalctl -k --since "$START" --no-pager | grep -Ei "$LOG_FILTER" || true
+
+echo
+echo "== counters =="
+ip -s link show dev "$IFACE"
+
+echo
+echo "== neighbors =="
+ip neigh show dev "$IFACE" || true
+
+echo
+read -r -p "Type UNLOAD to unload cdc_ncm now, or press Enter to leave it loaded for inspection: " answer
+if [[ "$answer" == "UNLOAD" ]]; then
+  modprobe -r cdc_mbim 2>/dev/null || true
+  modprobe -r cdc_ncm 2>/dev/null || true
+  echo "Unloaded cdc_ncm/cdc_mbim."
+else
+  echo "Leaving loaded. Temporary modprobe block will still be removed."
+fi
