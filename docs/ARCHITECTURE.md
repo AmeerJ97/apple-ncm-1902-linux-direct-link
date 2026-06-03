@@ -31,13 +31,19 @@ interface and remains stable for a 60-second watch, but leaves the interface in
 `NO-CARRIER`. With `NO-CARRIER`, Linux accepts the direct route but drops TX
 locally before frames reach USB.
 
-A carrier-on-open variant is the first traffic-producing path. It brings
-`enx22424faf9235` up with `LOWER_UP`, permits TX, resolves the Mac neighbor at
-`22:42:4f:af:92:ca`, and completes a 4-packet ping to `10.77.0.2` with 0%
-packet loss and no USB reset events during one controlled ping. It is not yet
-validated as a repeatable or stable operating state: after one run, removing the
-temporary `cdc_mbim` block coincided with re-enumeration; in a later run, the
-same carrier-on-open module re-enumerated during the ping itself.
+A carrier-on-open variant is the first traffic-producing path. It can bring
+`enx22424faf9235` up with `LOWER_UP`, permit TX, resolve the Mac neighbor at
+`22:42:4f:af:92:ca`, and pass ICMP to `10.77.0.2`. It is not repeatably stable.
+The dual-side monitor run on 2026-06-03 showed a real traffic window followed
+by USB disconnect/re-enumeration on the PC and Mac route fallback from `en3`
+to `en5`.
+
+Upstream Linux has now accepted an Apple Mac USB-C CDC-NCM quirk for product
+ID `05ac:1905`. That patch maps exact Mac interface numbers to the existing
+`apple_private_interface_info` path and does not introduce custom carrier
+timing. This system observes product ID `05ac:1902`, so the next driver
+artifact should be an upstream-shaped `05ac:1902` adaptation, not another
+carrier-on-open timing tweak.
 
 Fault surface already narrowed:
 
@@ -49,16 +55,20 @@ Fault surface already narrowed:
 
 Remaining candidate trigger points:
 
-- forced carrier state during bind,
+- mismatch between the local custom Apple NCM path and upstream's
+  `apple_private_interface_info` path,
+- whether only interface 0 or both interface 0 and interface 2 should bind for
+  this `05ac:1902` Mac,
 - NetworkManager or kernel behavior triggered by carrier-up,
 - IPv6 link-local/DAD or DHCP traffic after carrier-up,
 - Mac-side reaction to receiving host traffic on the NCM link,
-- explicit `netif_carrier_on()` timing.
+- physical/port events on the Mac side, observed as `Port-USB-C@1` changes in
+  the Mac unified log.
 
 ## Design Direction
 
 Use small driver variants to isolate one behavior at a time. Each variant must
-have one clear hypothesis and a 60-second interactive cable-state test.
+have one clear hypothesis and one coordinated dual-side monitor run.
 
 Candidate variants:
 
@@ -69,22 +79,20 @@ Candidate variants:
 3. Keep carrier off, assign static IP, and test whether Linux can emit ARP/ping
    or whether no-carrier blocks traffic completely. Result: route is correct,
    but Linux drops TX locally while carrier is down.
-4. Add a controlled module parameter or debug trigger to raise carrier after
-   operator confirmation, while NetworkManager is blocked from managing the
-   interface. Superseded for now by carrier-on-open, which passed first traffic
-   validation.
-5. If later carrier-up tests reset the Mac, investigate whether Mac-side USB NCM
-   service tears down when the host starts link-level traffic.
-6. Run simultaneous PC/Mac timestamped monitors so re-enumeration can be
+4. Carrier-on-open. Result: passed traffic once, then failed repeatability with
+   USB disconnect/re-enumeration.
+5. Run simultaneous PC/Mac timestamped monitors so re-enumeration can be
    correlated against Mac USB-NCM, the Mac's other USB-C Ethernet adapter,
    Bluetooth/KDE Connect, and LAN route changes.
    Result: PC and Mac both observed USB-NCM disappearing/reappearing on the
    direct interface. The useful traffic window was real, but unstable.
-7. Avoid assigning IP while the interface still has the transient `usb0` name.
+6. Avoid assigning IP while the interface still has the transient `usb0` name.
    Wait for the stable `enx22424faf9235` name before `ip addr add` and
-   `ip link set up`.
-8. Only after the stable-name timing fix, repeat carrier-on-open traffic and
-   decide whether to continue driver timing changes or test throughput.
+   `ip link set up`. Result: script fixed, but this is not enough to explain
+   USB re-enumeration.
+7. Build an upstream-shaped `apple_private_interface_info` module variant for
+   observed product ID `05ac:1902`, first interface 0 only, then interface 0
+   plus 2 if needed.
 
 ## Non-Goals
 

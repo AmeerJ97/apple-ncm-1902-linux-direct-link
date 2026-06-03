@@ -9,6 +9,22 @@ LOG_FILTER="${LOG_FILTER:-usb 2-3|usb 2-4|05ac|1902|cdc_ncm|cdc_mbim|cdc_ether|u
 
 mkdir -p "$OUT_DIR"
 
+if [[ -t 1 && "${NO_COLOR:-0}" != "1" ]]; then
+  RED=$'\033[31m'
+  GREEN=$'\033[32m'
+  YELLOW=$'\033[33m'
+  BLUE=$'\033[34m'
+  DIM=$'\033[2m'
+  RESET=$'\033[0m'
+else
+  RED=""
+  GREEN=""
+  YELLOW=""
+  BLUE=""
+  DIM=""
+  RESET=""
+fi
+
 ts() {
   date '+%Y-%m-%dT%H:%M:%S.%N%z'
 }
@@ -21,6 +37,111 @@ run_cmd() {
     "$@" 2>&1 || true
     printf '\n'
   } >> "$OUT_DIR/snapshots.log"
+}
+
+apple_usb_summary() {
+  local found=0
+  for p in /sys/bus/usb/devices/*; do
+    if [[ -r "$p/idVendor" && -r "$p/idProduct" ]] &&
+      [[ "$(cat "$p/idVendor")" = "05ac" ]] &&
+      [[ "$(cat "$p/idProduct")" = "1902" ]]; then
+      found=1
+      printf '%s speed=%s devnum=%s path=%s' \
+        "$(basename "$p")" \
+        "$(cat "$p/speed" 2>/dev/null || printf '?')" \
+        "$(cat "$p/devnum" 2>/dev/null || printf '?')" \
+        "$(cat "$p/devpath" 2>/dev/null || printf '?')"
+      return 0
+    fi
+  done
+  if [[ "$found" = 0 ]]; then
+    printf 'absent'
+  fi
+}
+
+direct_iface_summary() {
+  local iface
+  iface="$(ip -br link | awk -v pat="$USB_IFACE_PATTERN" '$1 ~ pat {print $1; exit}')"
+  if [[ -z "$iface" ]]; then
+    printf 'none'
+    return 0
+  fi
+  local link addr neigh
+  link="$(ip -br link show dev "$iface" 2>/dev/null | tr -s ' ')"
+  addr="$(ip -br addr show dev "$iface" 2>/dev/null | tr -s ' ')"
+  neigh="$(ip neigh show dev "$iface" 2>/dev/null | awk -v ip="$MAC_IP" '$1 == ip {print; found=1} END {if (!found) print "no-neighbor"}')"
+  printf '%s | %s | neigh=%s' "$link" "$addr" "$neigh"
+}
+
+route_summary() {
+  ip route get "$MAC_IP" 2>/dev/null | head -1 || printf 'no-route'
+}
+
+module_summary() {
+  local ncm mbim
+  ncm="$(grep -q '^cdc_ncm ' /proc/modules && printf loaded || printf absent)"
+  mbim="$(grep -q '^cdc_mbim ' /proc/modules && printf loaded || printf absent)"
+  printf 'cdc_ncm=%s cdc_mbim=%s' "$ncm" "$mbim"
+}
+
+kde_summary() {
+  if ! command -v kdeconnect-cli >/dev/null 2>&1; then
+    printf 'unavailable'
+    return 0
+  fi
+  local count
+  count="$(kdeconnect-cli --list-devices --id-only 2>/dev/null | wc -l)"
+  printf 'devices=%s' "$count"
+}
+
+bluetooth_summary() {
+  if ! command -v bluetoothctl >/dev/null 2>&1; then
+    printf 'unavailable'
+    return 0
+  fi
+  local count
+  count="$(bluetoothctl devices Connected 2>/dev/null | wc -l)"
+  printf 'connected=%s' "$count"
+}
+
+last_kernel_event() {
+  if [[ -s "$OUT_DIR/kernel-events.log" ]]; then
+    tail -n 1 "$OUT_DIR/kernel-events.log"
+  else
+    printf 'none'
+  fi
+}
+
+live_summary() {
+  local usb iface route modules kde bt last color state
+  usb="$(apple_usb_summary)"
+  iface="$(direct_iface_summary)"
+  route="$(route_summary)"
+  modules="$(module_summary)"
+  kde="$(kde_summary)"
+  bt="$(bluetooth_summary)"
+  last="$(last_kernel_event)"
+
+  color="$YELLOW"
+  state="CHECK"
+  if [[ "$usb" == "absent" ]]; then
+    color="$RED"
+    state="NO_USB"
+  elif [[ "$iface" == "none" ]]; then
+    color="$YELLOW"
+    state="NO_IFACE"
+  elif [[ "$iface" == *"10.77.0.1"* && "$route" == *" dev "* && "$route" == *"$MAC_IP"* && "$route" != *"enp3s0"* ]]; then
+    color="$GREEN"
+    state="DIRECT_READY"
+  fi
+
+  {
+    printf '%s%s %-12s%s usb=%s\n' "$color" "$(ts)" "$state" "$RESET" "$usb"
+    printf '  iface: %s\n' "$iface"
+    printf '  route: %s\n' "$route"
+    printf '  mods : %s | kde=%s | bluetooth=%s\n' "$modules" "$kde" "$bt"
+    printf '  last : %s%s%s\n' "$DIM" "$last" "$RESET"
+  } | tee -a "$OUT_DIR/live-summary.log"
 }
 
 cleanup() {
@@ -80,6 +201,7 @@ printf '%s tcpdump_started=%s\n' "$(ts)" "$tcpdump_started" | tee -a "$OUT_DIR/m
 
 while true; do
   printf '%s sample\n' "$(ts)" | tee -a "$OUT_DIR/monitor.log"
+  live_summary
 
   run_cmd "date" date '+%Y-%m-%dT%H:%M:%S.%N%z'
   run_cmd "ip -br link" ip -br link

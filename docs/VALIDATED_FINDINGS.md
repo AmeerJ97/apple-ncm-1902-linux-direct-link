@@ -278,6 +278,80 @@ enx22424faf9235  UP  10.77.0.1/24
 10.77.0.2 lladdr 22:42:4f:af:92:ca STALE
 ```
 
+Repeat evidence shows this module is not stable enough to use as the current
+solution.
+
+Failure during a later traffic test:
+
+```text
+ping_start=2026-06-03 17:34:18
+4 packets transmitted, 0 received, 100% packet loss
+
+Jun 03 17:34:21 host kernel: usb 2-3: USB disconnect, device number 72
+Jun 03 17:34:21 host kernel: usb 2-3: new SuperSpeed Plus Gen 2x1 USB device number 73 using xhci_hcd
+Jun 03 17:34:30 host kernel: usb 2-3: USB disconnect, device number 73
+Jun 03 17:34:30 host kernel: usb 2-3: new SuperSpeed Plus Gen 2x1 USB device number 74 using xhci_hcd
+```
+
+Dual-side monitored run:
+
+```text
+ping_start=2026-06-03 17:48:26
+4 packets transmitted, 3 received, 25% packet loss
+
+PC: Jun 03 17:48:38 host kernel: usb 2-3: USB disconnect, device number 76
+Mac: 17:48:39 usb_ncm_a=none route_10_77_0_1_iface=en5
+```
+
+Interpretation:
+
+```text
+Carrier-on-open can pass direct USB-NCM traffic, but it is not repeatably
+stable. The direct traffic window is real; the USB disconnect/re-enumeration
+that follows is also real.
+```
+
+## Current Post-Test PC State
+
+Targeted inspection after the 17:48 run showed:
+
+```text
+cdc_ncm loaded
+cdc_mbim absent
+/etc/modprobe.d/zz-codex-temp-block-apple-ncm-traffic-test.conf present
+Bus 002 Device 078: ID 05ac:1902 Apple, Inc. MacBook Pro
+enx22424faf9235 UP/LOWER_UP with no 10.77.0.1/24 address
+route to 10.77.0.2 via 192.168.2.1 dev enp3s0
+```
+
+Interpretation:
+
+```text
+After re-enumeration, the Apple NCM interface may remain present and carrier-up,
+but the direct IP address is gone and routing falls back to the LAN interface.
+```
+
+## Upstream Driver Research
+
+Upstream Linux accepted `a5148bc2fa27`:
+
+```text
+net: usb: cdc_ncm: add Apple Mac USB-C direct networking quirk
+```
+
+The accepted patch maps Apple Mac CDC-NCM interfaces to existing
+`apple_private_interface_info`, which removes `FLAG_LINK_INTR` and does not add
+custom carrier timing. The upstream patch targets `05ac:1905`. This system
+observes `05ac:1902`.
+
+Validated implication:
+
+```text
+The next driver artifact should adapt upstream's Apple-private exact-interface
+mapping to observed product ID 05ac:1902 instead of continuing to tune the
+local carrier-on-open driver path.
+```
+
 Result:
 
 ```text

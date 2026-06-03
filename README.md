@@ -18,6 +18,12 @@ Apple USB CDC-NCM devices.
 
 Validated facts are tracked in [docs/VALIDATED_FINDINGS.md](docs/VALIDATED_FINDINGS.md).
 Hypotheses and next design work are tracked in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Upstream kernel research is tracked in [docs/UPSTREAM_RESEARCH.md](docs/UPSTREAM_RESEARCH.md).
+Control boundaries are tracked in [docs/CONTROL_BOUNDARIES.md](docs/CONTROL_BOUNDARIES.md).
+Driver artifacts are tracked in [docs/DRIVER_ARTIFACTS.md](docs/DRIVER_ARTIFACTS.md).
+The current dual-side evidence review is tracked in
+[docs/RUN_20260603_1748_ANALYSIS.md](docs/RUN_20260603_1748_ANALYSIS.md).
+The next-test design gate is tracked in [docs/NEXT_TEST_DESIGN.md](docs/NEXT_TEST_DESIGN.md).
 
 ## Scripts
 
@@ -45,6 +51,8 @@ Run shell syntax checks:
 
 ```bash
 bash -n scripts/interactive-usb-ncm-flap-test.sh
+bash -n scripts/interactive-usb-ncm-traffic-test.sh
+python3 -m py_compile scripts/analyze-dual-monitor-run.py
 ```
 
 Run operational diagnostics:
@@ -59,4 +67,3 @@ sudo TEST_MODULE=/absolute/path/to/test-module.ko ./scripts/interactive-usb-ncm-
 Do not commit serial numbers, private hostnames, credentials, SMB credentials,
 or private network topology beyond generic RFC1918 examples. Captured command
 output must be scrubbed before it is committed.
-
