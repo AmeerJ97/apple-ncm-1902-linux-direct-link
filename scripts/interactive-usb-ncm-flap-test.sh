@@ -135,6 +135,8 @@ run_driver_phase() {
   modprobe -r cdc_mbim 2>/dev/null || true
   modprobe -r cdc_ncm 2>/dev/null || true
   modprobe -r cdc_wdm 2>/dev/null || true
+  modprobe usbnet
+  modprobe cdc_ether
 
   echo "Loading explicit test module:"
   echo "$TEST_MODULE"
@@ -143,6 +145,10 @@ run_driver_phase() {
   echo
   echo "Module state after insmod:"
   lsmod | grep -E 'cdc_ncm|cdc_mbim|cdc_ether|usbnet' || true
+  if ! lsmod | grep -q '^cdc_ether'; then
+    echo "ERROR: cdc_ether dependency is not loaded; test cannot continue."
+    exit 1
+  fi
   if lsmod | grep -q '^cdc_mbim'; then
     echo "ERROR: cdc_mbim is loaded before cable plug; test is contaminated."
     exit 1
