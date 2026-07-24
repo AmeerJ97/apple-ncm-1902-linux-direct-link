@@ -119,6 +119,8 @@ exec > >(tee "$LOG") 2>&1
 ts(){ date +%H:%M:%S; }
 log(){ echo "${C_D}[$(ts)]${C_0} $*"; }
 gate(){ echo; echo "${C_C}==== GATE: $* ====${C_0}"; }
+kv(){ printf '    %s%-13s%s %s\n' "$C_D" "$1" "$C_0" "$2"; }
+onoff(){ if [ "$1" = 1 ]; then printf '%s' "$2"; else printf '%s' "$3"; fi; }
 
 # shellcheck disable=SC2317  # invoked via traps
 rollback(){
@@ -309,7 +311,18 @@ case "$IFACE" in enx*) : ;; *) fail "no stable enx interface (got '${IFACE:-none
 no_reset bind
 echo on > "$DEVPATH/power/control" 2>/dev/null || true
 BASELINE="$(date '+%Y-%m-%d %H:%M:%S')"   # post-bind baseline for the evidence timeline
-log "bound iface=$IFACE carrier=$(cat "/sys/class/net/$IFACE/carrier" 2>/dev/null || echo '?') devnum=$INITIAL_DEVNUM baseline=$BASELINE"
+log "bound iface=$IFACE devnum=$INITIAL_DEVNUM baseline=$BASELINE"
+# ---- live link facts (what actually came up) ----
+sp=$(cat "$DEVPATH/speed" 2>/dev/null); usbver=$(tr -d ' ' < "$DEVPATH/version" 2>/dev/null)
+lmac=$(cat "/sys/class/net/$IFACE/address" 2>/dev/null); lmtu=$(cat "/sys/class/net/$IFACE/mtu" 2>/dev/null)
+lcar=$(cat "/sys/class/net/$IFACE/carrier" 2>/dev/null)
+spg=$(awk -v m="${sp:-0}" 'BEGIN{printf (m>=1000)?"%.0f Gb/s":"%s Mb/s",(m>=1000)?m/1000:m}')
+echo "  ${C_C}link facts${C_0}"
+kv "usb"       "$spg  (USB ${usbver:-?}, SuperSpeed grade)"
+kv "iface"     "$IFACE  mac=$lmac  mtu=$lmtu"
+kv "sysfs"     "$DEVPATH  devnum=$INITIAL_DEVNUM"
+kv "carrier"   "$(onoff "$lcar" "${C_G}up${C_0}" "${C_R}down${C_0}")"
+kv "usb3 LPM"  "$(onoff "$S_QUIRK" "${C_G}disabled — U0 pinned${C_0}" "${C_Y}default (may reset)${C_0}")"
 
 # =================== POST_BIND_ASSERT (hard) ===================
 gate "POST_BIND_ASSERT"
@@ -359,7 +372,7 @@ while [ "$SECONDS" -lt "$end_s" ]; do
   fi
   mrt=$(mac "route -n get $PC_IP 2>/dev/null | awk '/interface/{print \$2}'" 2>/dev/null)
   [ "$mrt" = "$MAC_IF" ] || fail "Mac route to $PC_IP left $MAC_IF (now '${mrt:-?}') at t=${t}s"
-  log "  stable t=${t}s | usb=up if=$IFACE carrier=1 pc_rt=$IFACE mac_rt=$MAC_IF mbim=absent"
+  log "  ${C_G}● stable${C_0} t=${C_C}${t}s${C_0} | usb=up carrier=1 pc→${MAC_IP}=$IFACE mac→${PC_IP}=$MAC_IF mbim=absent"
   sleep 3
 done
 wait "$PINGPID" 2>/dev/null || true
@@ -372,6 +385,12 @@ loss_int=${loss%.*}
 gate "PASS"
 HOLD=1
 log "${C_G}RESULT=PASS${C_0}  stability=${STABILITY_SECS}s  post_baseline_resets=0  sustained_ping_loss=${loss}%"
+echo
+echo "  ${C_G}┌──────────── DIRECT LINK UP ────────────${C_0}"
+echo "  ${C_G}│${C_0}  ${C_C}${PC_IP}${C_0}  ⇄  ${C_C}${MAC_IP}${C_0}   (pc ⇄ mac)"
+echo "  ${C_G}│${C_0}  ${IFACE} @ ${spg}   LPM=$(onoff "$S_QUIRK" "${C_G}off${C_0}" "${C_Y}on${C_0}")"
+echo "  ${C_G}│${C_0}  held ${STABILITY_SECS}s · 0 resets · ${loss}% loss"
+echo "  ${C_G}└─────────────────────────────────────────${C_0}"
 log "SAFETY AFTER  enp3s0: $(ip -br addr show enp3s0 2>/dev/null | tr -s ' ')"
 log "SAFETY AFTER default: $(ip route 2>/dev/null | grep '^default' | tr -s ' ')"
 log "module LEFT LOADED for inspection. Teardown: sudo bash $0 teardown-run $RUNID"

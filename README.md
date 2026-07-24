@@ -5,14 +5,36 @@ It is intended to become a reusable public project for diagnosing and enabling
 direct cable networking between Linux hosts and Apple Silicon Macs that expose
 Apple USB CDC-NCM devices.
 
+> **Status: work in progress — a learning project.** Kept as a running lab
+> notebook on purpose: dead ends, corrections, and dated snapshots included.
+
+## Architecture
+
+Mac → PC is a direct USB-C CDC-NCM cable (the stabilized 10 Gb/s link). The
+longer-term idea is a **directional split** — send bulk one way over the cable
+and carry the return path over a separate 5G radio, so the cable stays a
+one-way firehose.
+
+```mermaid
+flowchart LR
+  Mac["🍎 MacBook · Apple Silicon<br/>USB device 05ac:1902 · en3"]
+  PC["🐧 Linux PC<br/>cdc_ncm · enx… · 10.77.0.1"]
+  Mac == "USB-C · SuperSpeed+ 10 Gb/s downlink<br/>bulk · LPM off ⇒ stable" ==> PC
+  PC -. "5G phased-array uplink · WIP" .-> Mac
+```
+
+*Solid = working today (stabilized cable). Dashed = the WIP directional idea:
+push the return path off the cable and onto 5G.*
+
 ## Current Scope
 
 - Linux PC observes the Mac as USB device `05ac:1902 Apple, Inc. MacBook Pro`.
 - The link enumerates as USB 3.2, SuperSpeed Plus Gen 2x1, 10 Gb/s.
 - The PC does not see a Thunderbolt/USB4 domain for this connection.
 - Stock Linux `cdc_ncm` does not bind Apple `05ac:1902` correctly.
-- A patched `cdc_ncm` can register an interface, but currently causes repeated
-  USB device disconnect/reconnect cycles.
+- A patched `cdc_ncm` (upstream-shaped, `NO_INTERRUPT` bind) now binds and — with
+  USB3 LPM disabled — holds a **stable** link under saturation. See
+  [docs/RESULTS_20260724_stable-link.md](docs/RESULTS_20260724_stable-link.md).
 
 ## Validated Findings
 
