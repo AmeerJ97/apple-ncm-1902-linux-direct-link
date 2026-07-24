@@ -35,8 +35,8 @@
 set -uo pipefail   # gates use explicit `|| fail` for predictable rollback
 
 # ---------------- config (env-overridable) ----------------
-OP_DIR="${OP_DIR:-/tmp/claude-1000/-home-aj/cb36250e-2624-42ee-a5ca-f2a5e66e47fb/scratchpad}"
-TEST_MODULE="${TEST_MODULE:-$OP_DIR/ncm-build/cdc_ncm.ko}"
+OP_DIR="${OP_DIR:-/var/tmp/usb-ncm-direct-link}"
+TEST_MODULE="${TEST_MODULE:-$OP_DIR/cdc_ncm.ko}"   # override: TEST_MODULE=/path/to/cdc_ncm.ko
 EXPECTED_SHA256="${EXPECTED_SHA256:-bca12e7a8ac0449c87e127fefef58f243c8b72d40d8cc2217973b93b390bc60e}"
 EXPECT_VERMAGIC="${EXPECT_VERMAGIC:-$(uname -r)}"
 VENDOR=05ac; PRODUCT=1902
