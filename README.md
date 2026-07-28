@@ -36,17 +36,23 @@ than at the link ceiling.
 | | |
 |---|---|
 | Link enumerates | ✅ USB 3.2 SuperSpeed+ Gen 2x1, 10 Gb/s |
-| Stock `cdc_ncm` binds `05ac:1902` usefully | ❌ |
+| Stock `cdc_ncm` binds `05ac:1902` usefully | ❌ (needs [8-line patch](patches/0005-apple-1902-upstream-shaped-if0-if2.patch)) |
 | Root cause of resets identified | ✅ USB3 LPM |
 | Stable link demonstrated | ✅ 60 s window, 0 resets, 0% loss, ~4 GB saturation |
-| **Reproducible from this repo** | ❌ **module source lost — see [DRIVER_STATUS](docs/DRIVER_STATUS.md)** |
+| Driver patch, upstream-shaped, builds on 6.17 | ✅ `patches/0005` |
+| **That patch hardware-validated** | ⏳ **not yet — see [DRIVER_STATUS](docs/DRIVER_STATUS.md)** |
 | Long soak / persistence | ❌ open |
 
-The module that produced the stable result was built in a temp directory that
-has since been cleaned; neither its binary nor its source survives. The
-recoverable driver variants are published as patches, but the best of them
-passes no traffic and the traffic-passing one is a killed hypothesis. This is
-recorded honestly rather than papered over.
+The exact module that produced the stable result was built in a temp directory
+that has since been cleaned, and neither its binary nor its source survives.
+Rather than leave a hole, it was **rebuilt from upstream's own shape**:
+`patches/0005` adds two ID-table entries binding `05ac:1902` interfaces 0 and 2
+to the existing `apple_private_interface_info`, mirroring accepted upstream
+commit [`a5148bc2fa27`](https://git.kernel.org/linus/a5148bc2fa27) which does
+the same for `05ac:1905`. It compiles clean against 6.17.0-35-generic and its
+ID-table aliases match what was recorded for the lost artifact — but it has not
+been loaded or traffic-tested, so the published result stays flagged as
+unreproduced until it is.
 
 ## Architecture
 

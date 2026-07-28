@@ -2,71 +2,82 @@
 
 Last updated: 2026-07-27.
 
-This page exists because the repository's headline result is **not currently
-reproducible from the repository**, and that needs to be stated plainly rather
-than discovered by a reader who wastes an evening on it.
+## Summary
 
-## The gap
+| | |
+|---|---|
+| The module that produced the published result | **lost** — binary and source both gone |
+| A rebuilt, upstream-shaped replacement | **exists** — [`../patches/0005`](../patches/0005-apple-1902-upstream-shaped-if0-if2.patch), builds clean on 6.17.0-35-generic |
+| Hardware validation of that replacement | **not done** — no traffic run yet |
+| The root-cause finding (USB3 LPM) | unaffected, reproducible on stock kernels |
+
+## The lost artifact
 
 [`RESULTS_20260724_stable-link.md`](RESULTS_20260724_stable-link.md) reports a
-stable, saturation-surviving direct link, produced by an
-"upstream-shaped Apple-private bind (`NO_INTERRUPT`), if0+if2" module:
+stable, saturation-surviving link produced by a module recorded as:
 
 ```text
 sha256   = bca12e7a8ac0449c87e127fefef58f243c8b72d40d8cc2217973b93b390bc60e
 vermagic = 6.17.0-35-generic
 ```
 
-**Neither that binary nor its source survives.** Verified 2026-07-27:
+Neither that binary nor its source survives. Verified 2026-07-27:
 
-- No file on disk hashes to `bca12e7a…`.
+- A hash sweep over 27,773 candidate files across every mounted local
+  filesystem found **no** match for `bca12e7a…`.
+- The directly connected Mac was also searched — nothing.
 - Every surviving `.ko` in the investigation tree is vermagic
-  `6.17.0-14-generic` — an older kernel than the one the result was produced on.
-- Per [`DRIVER_ARTIFACTS.md`](DRIVER_ARTIFACTS.md), the upstream-shaped variants
-  were built in `/tmp/apple-ncm-upstream-private-*-build`. Those directories
-  have since been cleaned.
-- The newest surviving `cdc_ncm.c` in the tree is the **carrier-on-open**
-  variant, which the results doc marks dead. No surviving `.c` corresponds to
-  the upstream-private variant.
+  `6.17.0-14-generic`, an older kernel than the result was produced on.
+- Per [`DRIVER_ARTIFACTS.md`](DRIVER_ARTIFACTS.md) the upstream-shaped variants
+  were built in `/tmp/apple-ncm-upstream-private-*-build`; those directories
+  have been cleaned.
+- No surviving `.c` corresponds to the upstream-private variant. The newest
+  source in the tree is the carrier-on-open variant, which is marked dead.
 
 The loss is of the *artifact*, not the *evidence*. The run logs, dual-side
-correlation, and root-cause analysis in `RESULTS_20260724_stable-link.md` stand
-on their own recorded command output and are unaffected.
+correlation, and root-cause analysis stand on their own recorded output.
 
-## What this means in practice
+## What replaced it
 
-- The patches in [`../patches/`](../patches/) are the recoverable remainder.
-  They are real and verified against their recorded variants, but the best of
-  them (`0003`) is a no-traffic variant and the traffic-passing one (`0004`) is
-  a killed hypothesis.
-- `scripts/gated-usb-ncm-traffic-test.sh` **requires** you to supply your own
-  `TEST_MODULE` and `EXPECTED_SHA256`. It no longer ships a default hash,
-  because the only hash it could have shipped points at a module that exists
-  nowhere.
-- The root-cause finding — **USB3 LPM (U1/U2) on a marginal 10 Gb/s SuperSpeed
-  link**, not the driver's carrier logic — is independent of the lost binary and
-  is the most portable thing in this repository. `USB_QUIRK_NO_LPM` via
-  `/sys/module/usbcore/parameters/quirks` is reproducible today without any
-  patched module.
+Rather than recover the binary, the variant was **rebuilt from upstream's own
+shape**. [`../patches/0005`](../patches/0005-apple-1902-upstream-shaped-if0-if2.patch)
+adds two ID-table entries binding `05ac:1902` interfaces 0 and 2 to the existing
+`apple_private_interface_info`, mirroring accepted upstream commit
+`a5148bc2fa27` (which does the same for `05ac:1905`).
 
-## Reconstructing the lost variant
+This is arguably a better artifact than the one lost: it is eight lines against
+pristine v6.17, introduces no new `driver_info`, and carries none of the
+bespoke carrier-timing code the investigation later killed.
 
-Deliberately **not** attempted here. `RESULTS_20260724_stable-link.md` describes
-the variant's semantics precisely enough to rewrite (upstream-shaped
-`apple_private_interface_info`, `CDC_NCM_FLAG_NO_INTERRUPT` drvflag, no custom
-carrier timing, `in00` + `in02` aliases), but a rewrite would be an
-*unvalidated* patch presented in the position of a validated one. `CONTRIBUTING.md`
-forbids exactly that.
+Verified on 6.17.0-35-generic:
 
-Anyone rebuilding it should treat it as a fresh experiment: rebuild, re-run the
-gated harness, and record new evidence under a new dated results doc.
+- an unmodified build of vanilla v6.17 `cdc_ncm.c` yields an ID-table identical
+  to Ubuntu's shipped module, confirming the source matches this distro kernel
+- the patched build compiles clean and exposes `in00` + `in02` aliases matching
+  what `DRIVER_ARTIFACTS.md` recorded for the lost if0+if2 artifact
+- vermagic matches the running kernel exactly
 
-## Open
+**It has not been loaded or traffic-tested.** Until it is, the published
+stable-link result remains documented-but-unreproduced.
 
-- Rebuild the upstream-shaped if0+if2 variant against a current kernel and
-  re-validate under the gated harness.
-- Confirm whether `NO_LPM` alone, on **stock** `cdc_ncm` plus an ID-table entry
-  only (`0001`), is sufficient — the results doc notes if2 binding "did not on
-  its own stop the reset — LPM did," which suggests the driver change needed may
-  be much smaller than the lost variant.
-- Long-duration soak; persistence via udev + systemd.
+## Why the runtime shortcut does not work
+
+`new_id` can add a device ID to a loaded driver without patching, and it can
+copy `driver_info` from an existing table entry via its refto form. That fails
+here: refto resolves by vendor+product to the **first** matching entry, and for
+both `05ac:12a8` and `05ac:12ab` that is the interface-2 entry, which uses
+`apple_tethering_interface_info`. That struct carries `FLAG_LINK_INTR` and so
+requires an interrupt endpoint the Apple Mac NCM interface does not have.
+There is no vendor+product whose first entry uses
+`apple_private_interface_info`, so the patch cannot be avoided.
+
+That flag is the whole distinction: `apple_private_interface_info` differs from
+`apple_tethering_interface_info` **only** by the absence of `FLAG_LINK_INTR`.
+
+## Next
+
+1. Load `0005` and run the gated harness for a full traffic window. This is the
+   one remaining step to close the reproducibility gap.
+2. Confirm whether `NO_LPM` is still required with this variant, or whether the
+   upstream-shaped bind alone is stable.
+3. Long-duration soak; persistence via udev + systemd.

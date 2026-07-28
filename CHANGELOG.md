@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+### 2026-07-27 — upstream-shaped driver patch rebuilt
+
+- Added `patches/0005-apple-1902-upstream-shaped-if0-if2.patch`: eight lines
+  against pristine Linux v6.17 binding `05ac:1902` interfaces 0 and 2 to the
+  existing `apple_private_interface_info`, mirroring accepted upstream commit
+  `a5148bc2fa27` (verified to exist; it does the same for `05ac:1905` and is
+  not in v6.17). Builds clean on 6.17.0-35-generic; an unmodified build of the
+  same source reproduces Ubuntu's shipped ID-table exactly, and the patched
+  build's `in00`/`in02` aliases match those recorded for the lost artifact.
+  Not yet loaded or traffic-tested.
+- **Corrected a false claim in `patches/README.md`**: it stated the 0001–0004
+  baseline "already contains upstream's accepted 05ac:1905 Apple quirk". It
+  does not. That baseline carries a locally hand-written `apple_ncm_info` with
+  a bespoke `cdc_ncm_apple_bind`; vanilla v6.17 has neither that symbol nor any
+  `05ac:1905` entry, and upstream uses `apple_private_interface_info` instead.
+  Consequence, now documented: 0001–0004 do not apply to a stock kernel tree
+  and are historical record only. `docs/UPSTREAM_RESEARCH.md` had the
+  distinction right; the error was introduced in `patches/README.md`.
+- Documented why the `new_id` runtime shortcut cannot replace the patch: refto
+  resolves by vendor+product to the first table entry, which for `12a8`/`12ab`
+  is the tethering variant carrying `FLAG_LINK_INTR` — the one flag whose
+  absence the endpoint-less Apple interface depends on.
+- Exhaustive search for the lost module (27,773 candidates across all local
+  filesystems, plus the directly attached Mac) found no match, confirming it is
+  unrecoverable.
+
 ### 2026-07-27 — prepared for public release
 
 - Added `LICENSE` (GPL-2.0) and per-file licensing note for the driver patches.
