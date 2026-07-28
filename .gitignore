@@ -10,3 +10,7 @@ modules.order
 __pycache__/
 *.pyc
 *.log
+
+# local tooling / editor state
+.claude/
+.code-review-graph/

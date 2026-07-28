@@ -1,6 +1,10 @@
 # Contributing
 
-This repo follows the engineering rules in `/home/core/dev/rules/`.
+This is a personal lab notebook that happens to be public. Issues and
+corrections are welcome — especially from anyone with `05ac:1902` hardware or
+kernel USB expertise. There is no roadmap obligation and no response SLA.
+
+The rules below are what the existing commits were held to.
 
 ## Branches
 

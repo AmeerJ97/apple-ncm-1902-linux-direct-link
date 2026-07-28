@@ -26,24 +26,50 @@
 #   * Rollback reverts ONLY what this run changed; any failed gate exits nonzero.
 #
 # Scope: touches ONLY the 05ac:1902 USB device and the private 10.77.0.x link.
-# Never enp3s0, the default route, DNS, wlo1, or the Mac's en5/LAN.
+# Never your LAN/Wi-Fi interfaces, the default route, DNS, or the Mac's LAN
+# interface. Set LAN_IF to have the harness snapshot (read-only) the interface
+# you most want to prove it did not disturb.
 #
 # Usage:
-#   sudo EXPECTED_SHA256=<sha256> TEST_MODULE=<abs .ko> bash gated-usb-ncm-traffic-test.sh
-#   sudo bash gated-usb-ncm-traffic-test.sh teardown-run <RUNID>
+#   sudo MAC_HOST=<mac-ip> MAC_USER=<mac-login> \
+#        TEST_MODULE=<abs .ko> EXPECTED_SHA256=<sha256 of that .ko> \
+#        bash gated-usb-ncm-traffic-test.sh
+#   sudo MAC_HOST=... MAC_USER=... bash gated-usb-ncm-traffic-test.sh teardown-run <RUNID>
+#
+# Required : MAC_HOST, MAC_USER, TEST_MODULE, EXPECTED_SHA256
+# Useful   : OP_USER (default $SUDO_USER), MAC_IF (en3), LAN_IF (safety snapshot),
+#            PC_IP/MAC_IP (10.77.0.1/.2), STABILITY_SECS (60), NO_LPM (1)
+#
+# There is no default EXPECTED_SHA256: the module that produced the published
+# stable-link result no longer exists. See docs/DRIVER_STATUS.md.
 
 set -uo pipefail   # gates use explicit `|| fail` for predictable rollback
 
 # ---------------- config (env-overridable) ----------------
 OP_DIR="${OP_DIR:-/var/tmp/usb-ncm-direct-link}"
 TEST_MODULE="${TEST_MODULE:-$OP_DIR/cdc_ncm.ko}"   # override: TEST_MODULE=/path/to/cdc_ncm.ko
-EXPECTED_SHA256="${EXPECTED_SHA256:-bca12e7a8ac0449c87e127fefef58f243c8b72d40d8cc2217973b93b390bc60e}"
+# No default hash on purpose: the only module this harness ever validated no
+# longer exists (see docs/DRIVER_STATUS.md). Supply the sha256 of YOUR build.
+EXPECTED_SHA256="${EXPECTED_SHA256:-}"
 EXPECT_VERMAGIC="${EXPECT_VERMAGIC:-$(uname -r)}"
 VENDOR=05ac; PRODUCT=1902
 PC_IP="${PC_IP:-10.77.0.1}"; MAC_IP="${MAC_IP:-10.77.0.2}"; PREFIX="${PREFIX:-24}"
-MAC_HOST="${MAC_HOST:-192.168.2.16}"; MAC_IF="${MAC_IF:-en3}"; MAC_USER="${MAC_USER:-aj}"
-SSH_KEY="${SSH_KEY:-/home/aj/.ssh/id_ed25519}"
-KNOWN_HOSTS="${KNOWN_HOSTS:-/home/aj/.ssh/known_hosts}"
+# Mac side: MAC_HOST and MAC_USER are REQUIRED (no site-specific defaults).
+MAC_HOST="${MAC_HOST:-}"; MAC_IF="${MAC_IF:-en3}"; MAC_USER="${MAC_USER:-}"
+# LAN_IF is only read back for the before/after safety snapshot; it is never
+# touched. Leave empty to skip that snapshot.
+LAN_IF="${LAN_IF:-}"
+[ -n "$MAC_HOST" ] || { echo "set MAC_HOST=<mac LAN ip/hostname reachable over ssh>"; exit 1; }
+[ -n "$MAC_USER" ] || { echo "set MAC_USER=<login on the mac, with passwordless sudo>"; exit 1; }
+# OP_USER is the LOCAL unprivileged operator (owns the ssh key, owns the
+# evidence group). It is distinct from MAC_USER, the remote login on the Mac;
+# conflating the two would require identical usernames on both hosts.
+OP_USER="${OP_USER:-${SUDO_USER:-}}"
+[ -n "$OP_USER" ] || { echo "set OP_USER=<local login owning the ssh key> (or invoke via sudo)"; exit 1; }
+OP_HOME="$(getent passwd "$OP_USER" 2>/dev/null | cut -d: -f6)"
+[ -n "$OP_HOME" ] || { echo "unknown local user OP_USER=$OP_USER"; exit 1; }
+SSH_KEY="${SSH_KEY:-$OP_HOME/.ssh/id_ed25519}"
+KNOWN_HOSTS="${KNOWN_HOSTS:-$OP_HOME/.ssh/known_hosts}"
 STABILITY_SECS="${STABILITY_SECS:-60}"; MAX_LOSS_PCT="${MAX_LOSS_PCT:-0}"; SETTLE_SECS="${SETTLE_SECS:-12}"
 GATE_TIMEOUT="${GATE_TIMEOUT:-90}"; NO_LPM="${NO_LPM:-1}"
 RUNROOT=/run/usb-ncm-direct-link
@@ -56,10 +82,10 @@ valid_ip "$PC_IP"  || { echo "invalid PC_IP: $PC_IP"; exit 1; }
 valid_ip "$MAC_IP" || { echo "invalid MAC_IP: $MAC_IP"; exit 1; }
 case "$PREFIX" in ''|*[!0-9]*) echo "invalid PREFIX: $PREFIX"; exit 1;; esac
 { [ "$PREFIX" -ge 1 ] && [ "$PREFIX" -le 32 ]; } || { echo "invalid PREFIX: $PREFIX"; exit 1; }
-RUN_GROUP="$(id -gn "$MAC_USER" 2>/dev/null)"
-[ -n "$RUN_GROUP" ] || { echo "could not resolve primary group for MAC_USER=$MAC_USER"; exit 1; }
+RUN_GROUP="$(id -gn "$OP_USER" 2>/dev/null)"
+[ -n "$RUN_GROUP" ] || { echo "could not resolve primary group for OP_USER=$OP_USER"; exit 1; }
 
-mac(){ sudo -u "$MAC_USER" -H ssh -i "$SSH_KEY" -o BatchMode=yes \
+mac(){ sudo -u "$OP_USER" -H ssh -i "$SSH_KEY" -o BatchMode=yes \
         -o UserKnownHostsFile="$KNOWN_HOSTS" -o StrictHostKeyChecking=yes \
         -o ConnectTimeout=6 "${MAC_USER}@${MAC_HOST}" "$@"; }
 
@@ -106,7 +132,7 @@ STAGED="$RDIR/staged.ko"; BLOCK_FILE="/etc/modprobe.d/zz-${RUNID}.conf"
 
 # run-state (rollback only what we changed)
 S_BLOCK=0; S_MODLOADED=0; S_NM=""; S_PCIP=""; S_MACIP=0; MAC_WASUP=1
-HOLD=0; ROLLING_BACK=0; IFACE=""; DEVPATH=""; DMESG_PID=""; PINGPID=""; BASELINE=""; INITIAL_DEVNUM=""
+HOLD=0; ROLLING_BACK=0; IFACE=""; DEVPATH=""; DMESG_PID=""; PINGPID=""; BASELINE=""; INITIAL_DEVNUM=""; USB_BUSID=""
 S_QUIRK=0; OLD_QUIRKS=""
 
 # colors: only on an interactive terminal, and only if NO_COLOR is unset
@@ -171,7 +197,7 @@ fail(){ echo; log "${C_R}FAIL:${C_0} $*"; exit 1; }
 # =================== PREPARE ===================
 gate "PREPARE"
 log "runid=$RUNID rundir=$RDIR (root 0750 group=$RUN_GROUP)"
-log "SAFETY BEFORE  enp3s0: $(ip -br addr show enp3s0 2>/dev/null | tr -s ' ')"
+[ -n "$LAN_IF" ] && log "SAFETY BEFORE  $LAN_IF: $(ip -br addr show "$LAN_IF" 2>/dev/null | tr -s ' ')"
 log "SAFETY BEFORE default: $(ip route 2>/dev/null | grep '^default' | tr -s ' ')"
 [ -f "$TEST_MODULE" ] || fail "missing TEST_MODULE=$TEST_MODULE"
 [ -n "$EXPECTED_SHA256" ] || fail "set EXPECTED_SHA256"
@@ -297,7 +323,8 @@ done
 [ -n "$DEVPATH" ] || fail "could not resolve 05ac:1902 sysfs path"
 INITIAL_DEVNUM=$(cat "$DEVPATH/devnum" 2>/dev/null)
 [ -n "$INITIAL_DEVNUM" ] || fail "could not read initial devnum"
-log "resolved device: $(basename "$DEVPATH") devnum=$INITIAL_DEVNUM"
+USB_BUSID=$(basename "$DEVPATH")   # e.g. "2-1"; used to scope kernel-log matches
+log "resolved device: $USB_BUSID devnum=$INITIAL_DEVNUM"
 # HARD: any re-enumeration (devnum change / device gone) == USB reset -> fail now
 no_reset(){ local c; c=$(cat "$DEVPATH/devnum" 2>/dev/null || echo GONE); [ "$c" = "$INITIAL_DEVNUM" ] || fail "USB re-enumeration during $1 (devnum $INITIAL_DEVNUM -> $c)"; }
 for _ in $(seq 1 15); do
@@ -367,7 +394,8 @@ while [ "$SECONDS" -lt "$end_s" ]; do
   [ "$rp" = "$IFACE" ] || fail "PC route to $MAC_IP fell off $IFACE (now '$rp') at t=${t}s"
   if grep -q '^cdc_mbim ' /proc/modules; then fail "cdc_mbim autoloaded during window at t=${t}s"; fi
   # post-baseline kernel resets are a hard failure (full timeline stays in $DMESG)
-  if journalctl -k --since "$BASELINE" 2>/dev/null | grep -qE 'usb 2-.*USB disconnect|new SuperSpeed Plus Gen.*device number'; then
+  # bus id derived from the resolved sysfs node (e.g. "2-1"), not hardcoded
+  if journalctl -k --since "$BASELINE" 2>/dev/null | grep -qE "usb ${USB_BUSID}.*USB disconnect|new SuperSpeed Plus Gen.*device number"; then
     fail "kernel reset/re-enumeration after baseline at t=${t}s"
   fi
   mrt=$(mac "route -n get $PC_IP 2>/dev/null | awk '/interface/{print \$2}'" 2>/dev/null)
@@ -391,7 +419,7 @@ echo "  ${C_G}│${C_0}  ${C_C}${PC_IP}${C_0}  ⇄  ${C_C}${MAC_IP}${C_0}   (pc 
 echo "  ${C_G}│${C_0}  ${IFACE} @ ${spg}   LPM=$(onoff "$S_QUIRK" "${C_G}off${C_0}" "${C_Y}on${C_0}")"
 echo "  ${C_G}│${C_0}  held ${STABILITY_SECS}s · 0 resets · ${loss}% loss"
 echo "  ${C_G}└─────────────────────────────────────────${C_0}"
-log "SAFETY AFTER  enp3s0: $(ip -br addr show enp3s0 2>/dev/null | tr -s ' ')"
+[ -n "$LAN_IF" ] && log "SAFETY AFTER  $LAN_IF: $(ip -br addr show "$LAN_IF" 2>/dev/null | tr -s ' ')"
 log "SAFETY AFTER default: $(ip route 2>/dev/null | grep '^default' | tr -s ' ')"
 log "module LEFT LOADED for inspection. Teardown: sudo bash $0 teardown-run $RUNID"
 exit 0

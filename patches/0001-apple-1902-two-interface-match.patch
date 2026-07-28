@@ -1,0 +1,15 @@
+--- a/drivers/net/usb/cdc_ncm.c
++++ b/drivers/net/usb/cdc_ncm.c
+@@ -2090,6 +2090,12 @@
+ 	},
+ 
+ 	/* Apple Mac USB NCM - no interrupt endpoint quirk */
++	{ USB_DEVICE_AND_INTERFACE_INFO(0x05ac, 0x1902,
++		USB_CLASS_COMM,
++		USB_CDC_SUBCLASS_NCM, USB_CDC_PROTO_NONE),
++	  .driver_info = (unsigned long)&apple_ncm_info,
++	},
++
+ 	{ USB_DEVICE_AND_INTERFACE_INFO(0x05ac, 0x1905,
+ 		USB_CLASS_COMM,
+ 		USB_CDC_SUBCLASS_NCM, USB_CDC_PROTO_NONE),

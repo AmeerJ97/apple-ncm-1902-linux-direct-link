@@ -23,7 +23,15 @@ Mac
   static IP on direct USB interface
 ```
 
-## Current Driver Status
+## Driver Status — snapshot of 2026-06-03 (SUPERSEDED)
+
+> The section below is preserved as a dated snapshot of what was believed on
+> 2026-06-03, when the resets were still unexplained and carrier timing was the
+> leading hypothesis. **That hypothesis was later killed.** The resets were
+> caused by USB3 Link Power Management, not carrier logic — see
+> [RESULTS_20260724_stable-link.md](RESULTS_20260724_stable-link.md) for the
+> current picture and [DRIVER_STATUS.md](DRIVER_STATUS.md) for what is
+> reproducible today. Do not read the next four paragraphs as current state.
 
 Raw USB is stable without Linux NCM binding. A patched NCM driver that forces
 carrier on causes USB device reset. A carrier-off variant binds one Apple NCM
@@ -98,4 +106,4 @@ Candidate variants:
 
 - Do not route traffic through the LAN/router path for the direct-link goal.
 - Do not use symlink share workarounds.
-- Do not bulk-copy staging share contents into `/home/networkshare`.
+- Do not bulk-copy staging share contents into `/srv/networkshare`.

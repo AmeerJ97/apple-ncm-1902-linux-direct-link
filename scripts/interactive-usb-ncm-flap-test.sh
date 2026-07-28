@@ -6,10 +6,9 @@ if [[ ${EUID} -ne 0 ]]; then
   exec sudo TEST_MODULE="${TEST_MODULE:-}" "$0" "$@"
 fi
 
-WORKDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEST_MODULE="${TEST_MODULE:-}"
-BLOCK_FILE="/etc/modprobe.d/zz-codex-temp-block-apple-ncm-test.conf"
-LOG_FILTER='usb 2-3|usb 2-4|05ac|1902|cdc_ncm|Apple NCM|disconnect|new SuperSpeed|reset SuperSpeed|enx22424faf|usb0|usb1|renamed|bind\(\) failure|usbnet|cdc_mbim'
+BLOCK_FILE="/etc/modprobe.d/zz-usb-ncm-temp-block-apple-ncm-test.conf"
+LOG_FILTER='usb [0-9]+-[0-9]+|05ac|1902|cdc_ncm|Apple NCM|disconnect|new SuperSpeed|reset SuperSpeed|enx|usb0|usb1|renamed|bind\(\) failure|usbnet|cdc_mbim'
 MODE="${1:-full}"
 
 cleanup() {
@@ -82,7 +81,7 @@ watch_kernel() {
   echo
   echo "== $label: current links =="
   ip -br link | grep -E 'usb0|usb1|enx22424faf' || true
-  ip -br addr | grep -E 'usb0|usb1|enx22424faf|10\.77' || true
+  ip -br addr | grep -E 'usb0|usb1|enx|10\.77' || true
 }
 
 block_auto_ncm() {

@@ -1,19 +1,58 @@
 # USB NCM Direct Link
 
-This repository tracks a PC-to-Mac direct USB-C networking investigation.
-It is intended to become a reusable public project for diagnosing and enabling
-direct cable networking between Linux hosts and Apple Silicon Macs that expose
-Apple USB CDC-NCM devices.
+Getting a **direct USB-C network link between a Linux PC and an Apple Silicon
+Mac** working, where the Mac presents as USB CDC-NCM device `05ac:1902` and
+stock Linux `cdc_ncm` fails to bind it usefully.
 
-> **Status: work in progress — a learning project.** Kept as a running lab
-> notebook on purpose: dead ends, corrections, and dated snapshots included.
+> **This is a lab notebook, not a product.** It is kept as a running record on
+> purpose: dead ends, killed hypotheses, and dated snapshots included. Read
+> [docs/DRIVER_STATUS.md](docs/DRIVER_STATUS.md) before trying to reproduce
+> anything — the headline result is documented but **not currently reproducible
+> from this repository**.
+
+## The finding worth your time
+
+The link resets under load. The cause was **not** the driver's carrier logic,
+which is where the investigation spent most of its time.
+
+**USB3 Link Power Management (U1/U2) on a marginal 10 Gb/s SuperSpeed link was
+the trigger.** Pinning the link in U0 removed the resets:
+
+```sh
+echo '05ac:1902:k' > /sys/module/usbcore/parameters/quirks   # k = USB_QUIRK_NO_LPM
+# then replug the cable so the device enumerates with LPM disabled
+```
+
+That is reproducible today on stock kernels with no patched module, and it is
+the most portable thing here. Evidence, dual-side correlation, and the four
+killed hypotheses: [docs/RESULTS_20260724_stable-link.md](docs/RESULTS_20260724_stable-link.md).
+
+Once stable, the link moved ~4 GB at line rate with zero errors — 651 MB/s over
+ssh, 308 MB/s over raw `nc`, both single-stream and software-limited rather
+than at the link ceiling.
+
+## Status
+
+| | |
+|---|---|
+| Link enumerates | ✅ USB 3.2 SuperSpeed+ Gen 2x1, 10 Gb/s |
+| Stock `cdc_ncm` binds `05ac:1902` usefully | ❌ |
+| Root cause of resets identified | ✅ USB3 LPM |
+| Stable link demonstrated | ✅ 60 s window, 0 resets, 0% loss, ~4 GB saturation |
+| **Reproducible from this repo** | ❌ **module source lost — see [DRIVER_STATUS](docs/DRIVER_STATUS.md)** |
+| Long soak / persistence | ❌ open |
+
+The module that produced the stable result was built in a temp directory that
+has since been cleaned; neither its binary nor its source survives. The
+recoverable driver variants are published as patches, but the best of them
+passes no traffic and the traffic-passing one is a killed hypothesis. This is
+recorded honestly rather than papered over.
 
 ## Architecture
 
-Mac → PC is a direct USB-C CDC-NCM cable (the stabilized 10 Gb/s link). The
-longer-term idea is a **directional split** — send bulk one way over the cable
-and carry the return path over a separate 5G radio, so the cable stays a
-one-way firehose.
+Mac → PC is a direct USB-C CDC-NCM cable. The longer-term idea is a
+**directional split** — bulk one way over the cable, return path over a separate
+5G radio, so the cable stays a one-way firehose.
 
 ```mermaid
 flowchart LR
@@ -23,76 +62,65 @@ flowchart LR
   PC -. "5G phased-array uplink · WIP" .-> Mac
 ```
 
-*Solid = working today (stabilized cable). Dashed = the WIP directional idea:
-push the return path off the cable and onto 5G.*
+*Solid = demonstrated. Dashed = the WIP directional idea, not built.*
 
-## Current Scope
+## Repository map
 
-- Linux PC observes the Mac as USB device `05ac:1902 Apple, Inc. MacBook Pro`.
-- The link enumerates as USB 3.2, SuperSpeed Plus Gen 2x1, 10 Gb/s.
-- The PC does not see a Thunderbolt/USB4 domain for this connection.
-- Stock Linux `cdc_ncm` does not bind Apple `05ac:1902` correctly.
-- A patched `cdc_ncm` (upstream-shaped, `NO_INTERRUPT` bind) now binds and — with
-  USB3 LPM disabled — holds a **stable** link under saturation. See
-  [docs/RESULTS_20260724_stable-link.md](docs/RESULTS_20260724_stable-link.md).
-
-## Validated Findings
-
-Validated facts are tracked in [docs/VALIDATED_FINDINGS.md](docs/VALIDATED_FINDINGS.md).
-Hypotheses and next design work are tracked in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-Upstream kernel research is tracked in [docs/UPSTREAM_RESEARCH.md](docs/UPSTREAM_RESEARCH.md).
-Control boundaries are tracked in [docs/CONTROL_BOUNDARIES.md](docs/CONTROL_BOUNDARIES.md).
-Driver artifacts are tracked in [docs/DRIVER_ARTIFACTS.md](docs/DRIVER_ARTIFACTS.md).
-Software architecture research is tracked in
-[docs/SOFTWARE_ARCHITECTURE_RESEARCH.md](docs/SOFTWARE_ARCHITECTURE_RESEARCH.md).
-The corrected C++ reference architecture is tracked in
-[docs/CPP_REFERENCE_ARCHITECTURE.md](docs/CPP_REFERENCE_ARCHITECTURE.md).
-The next-generation harness design is tracked in
-[docs/HARNESS_ARCHITECTURE.md](docs/HARNESS_ARCHITECTURE.md), with decisions in
-[docs/ADRS.md](docs/ADRS.md).
-The current dual-side evidence review is tracked in
-[docs/RUN_20260603_1748_ANALYSIS.md](docs/RUN_20260603_1748_ANALYSIS.md).
-The next-test design gate is tracked in [docs/NEXT_TEST_DESIGN.md](docs/NEXT_TEST_DESIGN.md).
-
-## Scripts
-
-Canonical operator scripts live under [scripts/](scripts/).
-
-Current script:
-
-```bash
-sudo ./scripts/interactive-usb-ncm-flap-test.sh raw
-sudo TEST_MODULE=/path/to/cdc_ncm.apple1902-if0-nogeneric.ko ./scripts/interactive-usb-ncm-flap-test.sh driver
+```text
+patches/     four recoverable cdc_ncm variants, each with its verdict
+scripts/     operator harnesses — the shell harness produced every result here
+docs/        evidence, analysis, and dated findings
+docs/design/ speculative design for software that does not exist
 ```
 
-The script is interactive by design. It tells the operator exactly when to
-unplug and replug the USB-C cable, waits for the device to appear or disappear,
-then captures kernel evidence.
+### Scripts
 
-## Build
+| Script | Purpose |
+|---|---|
+| **`gated-usb-ncm-traffic-test.sh`** | The real harness. Hard-gated state machine with signal-safe rollback, module identity verification, and dual-side (PC + Mac over ssh) assertions. This produced the stable-link result. |
+| `pc-link-state-monitor.sh` | Passive PC-side link-state capture for dual-side correlation. |
+| `interactive-usb-ncm-traffic-test.sh` | Earlier interactive traffic probe. Superseded. |
+| `interactive-usb-ncm-flap-test.sh` | Earliest plug/unplug isolation test. Superseded. |
+| `analyze-dual-monitor-run.py` | Offline correlation of PC and Mac monitor output. |
 
-There is no packaged build yet. Kernel module variants currently build in the
-working investigation tree, not in this public-ready repo.
+The harnesses are interactive by design: they tell you exactly when to unplug
+and replug, wait for the device to actually appear or disappear, and refuse to
+assume you did it during a `sleep`.
 
-## Test
+```sh
+sudo MAC_HOST=<mac-ip> MAC_USER=<mac-login> \
+     TEST_MODULE=/abs/path/to/cdc_ncm.ko \
+     EXPECTED_SHA256=<sha256 of that .ko> \
+     bash scripts/gated-usb-ncm-traffic-test.sh
 
-Run shell syntax checks:
-
-```bash
-bash -n scripts/interactive-usb-ncm-flap-test.sh
-bash -n scripts/interactive-usb-ncm-traffic-test.sh
-python3 -m py_compile scripts/analyze-dual-monitor-run.py
+# leaves the link up on PASS; tear down explicitly:
+sudo MAC_HOST=<mac-ip> MAC_USER=<mac-login> \
+     bash scripts/gated-usb-ncm-traffic-test.sh teardown-run <RUNID>
 ```
 
-Run operational diagnostics:
+Requires passwordless `sudo` on the Mac and its host key already in
+`known_hosts` — the harness refuses to trust-on-first-use.
 
-```bash
-sudo ./scripts/interactive-usb-ncm-flap-test.sh raw
-sudo TEST_MODULE=/absolute/path/to/test-module.ko ./scripts/interactive-usb-ncm-flap-test.sh driver
-```
+## Evidence
 
-## Security
+Findings are separated from guesses on purpose.
 
-Do not commit serial numbers, private hostnames, credentials, SMB credentials,
-or private network topology beyond generic RFC1918 examples. Captured command
-output must be scrubbed before it is committed.
+- [VALIDATED_FINDINGS.md](docs/VALIDATED_FINDINGS.md) — facts with command evidence
+- [RESULTS_20260724_stable-link.md](docs/RESULTS_20260724_stable-link.md) — root cause and throughput
+- [DRIVER_STATUS.md](docs/DRIVER_STATUS.md) — what is and is not reproducible
+- [ARCHITECTURE.md](docs/ARCHITECTURE.md) — system model and open hypotheses
+- [UPSTREAM_RESEARCH.md](docs/UPSTREAM_RESEARCH.md) — the accepted upstream `05ac:1905` quirk
+- [CONTROL_BOUNDARIES.md](docs/CONTROL_BOUNDARIES.md) — what the tests may and may not touch
+- [RUN_20260603_1748_ANALYSIS.md](docs/RUN_20260603_1748_ANALYSIS.md) — dual-side correlation run
+
+## Safety
+
+Out-of-tree kernel modules can hang or panic the host, and two of the four
+published variants are recorded as causing USB resets. Do not run this on a
+machine you cannot physically reach. See [SECURITY.md](docs/SECURITY.md).
+
+## License
+
+GPL-2.0 — see [LICENSE](LICENSE). The patches under `patches/` are derivative
+works of `drivers/net/usb/cdc_ncm.c` and carry that file's choice of GPL-2.0 or
+BSD-2-Clause; see [patches/README.md](patches/README.md).

@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+### 2026-07-27 — prepared for public release
+
+- Added `LICENSE` (GPL-2.0) and per-file licensing note for the driver patches.
+- Published `patches/0001`–`0004`: the four recoverable `cdc_ncm` variants,
+  each verified to reproduce its recorded source byte-for-byte, with an
+  unrelated `hrtimer_setup` kernel-compat hunk normalized out.
+- Added `docs/DRIVER_STATUS.md` recording that the module behind the
+  stable-link result (`bca12e7a…`, vermagic `6.17.0-35-generic`) is lost —
+  no surviving binary or source — so the headline result is documented but not
+  reproducible from this repository.
+- Removed the harness's default `EXPECTED_SHA256`, which pinned that lost
+  module and would have failed the PREPARE gate for every user.
+- Split `MAC_USER` into `OP_USER` (local operator) and `MAC_USER` (remote
+  login); the two were conflated, silently requiring identical usernames on
+  both hosts. `MAC_HOST`/`MAC_USER` are now required, `LAN_IF` optional, and
+  the kernel-log bus id is derived from sysfs instead of hardcoded.
+- Removed site-specific paths from all scripts and docs.
+- Moved the unimplemented C++ harness design under `docs/design/` behind an
+  explicit "not implemented" banner; withdrew the `QUALITY.md` mandate that all
+  future harness work be C++.
+- Added CI (shell syntax, shellcheck, py_compile, patch well-formedness,
+  personal-path guard); removed the empty `opengrep.yml` and the inert
+  `sonar-project.properties`; untracked agent checkpoint artifacts.
+- Marked the 2026-06-03 driver-status section of `ARCHITECTURE.md` superseded.
+
+### Investigation log
+
+- Recorded the stable direct link: root cause identified as USB3 LPM (U1/U2) on
+  a marginal 10 Gb/s SuperSpeed link, not driver carrier logic. 60 s window with
+  0 resets and 0% loss, then ~4 GB moved under saturation with zero errors.
+- Added the gated operator harness (hard gates, signal-safe idempotent
+  rollback, module identity verification, dual-side assertions).
+- Recorded the rate-limit-then-VBUS-cut experiment design.
 - Initialized repository structure for Apple USB-NCM direct-link investigation.
 - Added validated findings from the PC/Mac cable investigation.
 - Added canonical interactive USB flap-test script.

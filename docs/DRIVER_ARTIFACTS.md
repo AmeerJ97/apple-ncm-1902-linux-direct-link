@@ -1,14 +1,15 @@
 # Driver Artifacts
 
-Last updated: 2026-06-03.
+Last updated: 2026-06-03. **Superseded in part — read
+[DRIVER_STATUS.md](DRIVER_STATUS.md) first.** This page is the 2026-06-03
+snapshot of which modules existed at the time. Several of them, including the
+one that later produced the stable link, no longer exist; the recoverable
+sources are published as patches in [`../patches/`](../patches/).
 
 ## Existing Experimental Artifacts
 
-Investigation tree:
-
-```text
-/home/aj/Documents/Codex/2026-06-02/you-are-taking-over-a-broken/apple-ncm-1902/linux
-```
+These were built in a local investigation tree outside this repository (a
+scratch copy of `drivers/net/usb/` plus a `Makefile`), not in a tracked path.
 
 Known module:
 

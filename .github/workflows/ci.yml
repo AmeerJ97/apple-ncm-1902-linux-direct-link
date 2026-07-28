@@ -1,0 +1,50 @@
+name: ci
+
+# Only static checks are possible here: every hardware test in this repo needs
+# a human to physically unplug a USB-C cable.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install shellcheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+
+      - name: Shell syntax
+        run: for f in scripts/*.sh; do bash -n "$f"; done
+
+      - name: Shellcheck
+        run: shellcheck -S warning scripts/*.sh
+
+      - name: Python compile
+        run: python3 -m py_compile scripts/*.py
+
+      # Cannot verify the patches APPLY without a kernel source tree, and the
+      # baseline they were cut against is a specific 6.17.x revision. This only
+      # checks they are well-formed unified diffs against the expected file.
+      - name: Patches are well-formed
+        run: |
+          for p in patches/*.patch; do
+            grep -q '^--- a/drivers/net/usb/cdc_ncm.c' "$p" \
+              && grep -q '^+++ b/drivers/net/usb/cdc_ncm.c' "$p" \
+              && grep -q '^@@ ' "$p" \
+              || { echo "malformed patch: $p"; exit 1; }
+            echo "ok $p"
+          done
+
+      - name: No personal paths committed
+        run: |
+          if grep -rnE '/home/(aj|core)/|/Users/[a-z]+/' \
+               --include='*.md' --include='*.sh' --include='*.py' --include='*.patch' .; then
+            echo "personal path leaked into a tracked file"; exit 1
+          fi

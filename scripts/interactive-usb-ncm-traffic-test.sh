@@ -15,7 +15,7 @@ if [[ ! -f "$TEST_MODULE" ]]; then
   exit 1
 fi
 
-BLOCK_FILE="/etc/modprobe.d/zz-codex-temp-block-apple-ncm-traffic-test.conf"
+BLOCK_FILE="/etc/modprobe.d/zz-usb-ncm-temp-block-apple-ncm-traffic-test.conf"
 LOG_FILTER='usb 2-3|usb 2-4|05ac|1902|cdc_ncm|Apple NCM|disconnect|new SuperSpeed|reset SuperSpeed|enx22424faf|usb0|usb1|renamed|bind\(\) failure|carrier|usbnet|cdc_mbim'
 PC_IP="${PC_IP:-10.77.0.1/24}"
 MAC_IP="${MAC_IP:-10.77.0.2}"

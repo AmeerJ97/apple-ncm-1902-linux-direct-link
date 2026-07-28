@@ -188,7 +188,7 @@ return CommandResult for every command
 Responsibilities:
 
 ```text
-read Mac monitor readiness from /home/networkshare
+read Mac monitor readiness from /srv/networkshare
 read Mac live TSV/JSONL output
 correlate Mac timestamps with PC timestamps
 write only individual handoff files

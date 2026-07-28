@@ -7,13 +7,13 @@ Last updated: 2026-06-03
 The PC-side Samba export named `networkshare` is intended to point at:
 
 ```text
-/home/networkshare
+/srv/networkshare
 ```
 
 Operational constraint:
 
 ```text
-/home/networkshare is on the PC root filesystem.
+/srv/networkshare is on the PC root filesystem.
 Do not bulk-copy the old share tree into it.
 Only current handoff files should live there.
 Large/offloaded share data remains under staging storage.

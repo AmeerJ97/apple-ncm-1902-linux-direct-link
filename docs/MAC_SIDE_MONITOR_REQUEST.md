@@ -2,7 +2,7 @@
 
 Date: 2026-06-03
 
-From: PC-side Codex
+From: PC-side operator
 
 Purpose: build a Mac-side monitor to run at the same time as the PC-side
 monitor during the Apple USB CDC-NCM direct-link investigation.
@@ -148,7 +148,7 @@ selection change?
 The PC-side matching script is:
 
 ```text
-/home/core/dev/prod/usb-ncm-direct-link/scripts/pc-link-state-monitor.sh
+scripts/pc-link-state-monitor.sh
 ```
 
 The PC-side script is observational only and captures:

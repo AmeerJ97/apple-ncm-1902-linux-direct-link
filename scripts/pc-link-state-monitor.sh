@@ -5,7 +5,7 @@ OUT_DIR="${OUT_DIR:-/tmp/usb-ncm-direct-link-monitor-$(date +%Y%m%d-%H%M%S)}"
 INTERVAL="${INTERVAL:-1}"
 USB_IFACE_PATTERN="${USB_IFACE_PATTERN:-enx22424faf|usb0|usb1}"
 MAC_IP="${MAC_IP:-10.77.0.2}"
-LOG_FILTER="${LOG_FILTER:-usb 2-3|usb 2-4|05ac|1902|cdc_ncm|cdc_mbim|cdc_ether|usbnet|Apple NCM|disconnect|new SuperSpeed|reset SuperSpeed|enx22424faf|usb0|usb1|renamed|carrier|Bluetooth|kdeconnect|NetworkManager}"
+LOG_FILTER="${LOG_FILTER:-usb [0-9]+-[0-9]+|05ac|1902|cdc_ncm|cdc_mbim|cdc_ether|usbnet|Apple NCM|disconnect|new SuperSpeed|reset SuperSpeed|enx|usb0|usb1|renamed|carrier|Bluetooth|kdeconnect|NetworkManager}"
 
 mkdir -p "$OUT_DIR"
 
@@ -13,14 +13,12 @@ if [[ -t 1 && "${NO_COLOR:-0}" != "1" ]]; then
   RED=$'\033[31m'
   GREEN=$'\033[32m'
   YELLOW=$'\033[33m'
-  BLUE=$'\033[34m'
   DIM=$'\033[2m'
   RESET=$'\033[0m'
 else
   RED=""
   GREEN=""
   YELLOW=""
-  BLUE=""
   DIM=""
   RESET=""
 fi
@@ -161,7 +159,7 @@ usb_iface_pattern=$USB_IFACE_PATTERN
 mac_ip=$MAC_IP
 
 Purpose:
-Capture timestamped PC-side state while Mac-side Codex runs its matching
+Capture timestamped PC-side state while the Mac-side operator runs its matching
 monitor. This script is observational. It does not load drivers, assign IPs,
 change routes, unload modules, or modify modprobe state.
 
